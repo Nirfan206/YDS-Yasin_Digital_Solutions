@@ -1,12 +1,50 @@
-generator client { provider = "prisma-client-js" }
-datasource db { provider = "postgresql"; url = env("DATABASE_URL") }
+generator client {
+  provider = "prisma-client-js"
+}
 
-enum Role { ADMIN EMPLOYEE INTERN }
-enum ApplicationStatus { PENDING APPROVED REJECTED }
-enum EnrollmentStatus { ACTIVE COMPLETED DROPPED }
-enum InternshipMode { ONLINE OFFLINE PROJECT_BASED }
-enum InquiryStatus { NEW REVIEWING QUOTATION_SENT APPROVED IN_PROGRESS COMPLETED CANCELLED }
-enum PayslipStatus { DRAFT PUBLISHED }
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  EMPLOYEE
+  INTERN
+}
+
+enum ApplicationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum EnrollmentStatus {
+  ACTIVE
+  COMPLETED
+  DROPPED
+}
+
+enum InternshipMode {
+  ONLINE
+  OFFLINE
+  PROJECT_BASED
+}
+
+enum InquiryStatus {
+  NEW
+  REVIEWING
+  QUOTATION_SENT
+  APPROVED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum PayslipStatus {
+  DRAFT
+  PUBLISHED
+}
 
 model User {
   id           String   @id @default(cuid())
