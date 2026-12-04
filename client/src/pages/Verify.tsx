@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { api, fmtDate } from "../api";
+import { api, apiUrl, fmtDate } from "../api";
 
 export function Verify() {
   const { id } = useParams(); const nav = useNavigate();
@@ -25,7 +25,8 @@ export function Verify() {
       {res && (res.valid
         ? <div className="card verify-ok" style={{ marginTop: 20 }}><h3 style={{ color: "var(--good)" }}>Valid certificate</h3>
             <table><tbody><tr><th>Certificate ID</th><td>{res.certificateId}</td></tr><tr><th>Awarded to</th><td>{res.name}</td></tr><tr><th>Programme</th><td>{res.program}</td></tr>
-              <tr><th>Period</th><td>{fmtDate(res.startDate)} to {fmtDate(res.endDate)}</td></tr><tr><th>Issued on</th><td>{fmtDate(res.issuedAt)}</td></tr><tr><th>Issued by</th><td>{res.issuedBy}</td></tr></tbody></table></div>
+              <tr><th>Period</th><td>{fmtDate(res.startDate)} to {fmtDate(res.endDate)}</td></tr><tr><th>Issued on</th><td>{fmtDate(res.issuedAt)}</td></tr><tr><th>Issued by</th><td>{res.issuedBy}</td></tr></tbody></table>
+            <p><a className="btn primary" href={apiUrl(`/certificates/${res.certificateId}/pdf`)} target="_blank" rel="noopener noreferrer">View / download certificate (PDF)</a></p></div>
         : <div className="card verify-bad" style={{ marginTop: 20 }}><h3 style={{ color: "var(--bad)" }}>Not verified</h3><p>{err || "No valid certificate was found with this ID. It may be mistyped, or it may have been revoked."}</p></div>)}
     </div></section>
   );

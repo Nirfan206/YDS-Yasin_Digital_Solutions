@@ -1,4 +1,5 @@
 const BASE = ((import.meta as any).env?.VITE_API_URL as string | undefined)?.replace(/\/$/, "") || "http://localhost:4000";
+export const apiUrl = (path: string) => `${BASE}/api${path}`;
 const KEY = "yds_token";
 export const getToken = () => localStorage.getItem(KEY);
 export const setToken = (t: string | null) => (t ? localStorage.setItem(KEY, t) : localStorage.removeItem(KEY));

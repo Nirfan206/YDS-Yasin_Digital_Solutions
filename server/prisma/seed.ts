@@ -54,9 +54,11 @@ async function main() {
     "company.name": "Yasin Digital Solutions",
     "company.established": "2025-09-24",
     "company.location": "Guntur, Andhra Pradesh, India",
-    "company.website": "yasindigitalsolutions.com",
+    "company.website": "",
     "company.udyam": "UDYAM-AP-04-0114430",
     "company.classification": "Micro Enterprise (Services)",
+    "certificate.signatoryName": "",
+    "certificate.signatoryTitle": "",
   };
   for (const [key, value] of Object.entries(settings)) await prisma.siteSetting.upsert({ where: { key }, update: {}, create: { key, value: value as any } });
   console.log("Defaults ready");

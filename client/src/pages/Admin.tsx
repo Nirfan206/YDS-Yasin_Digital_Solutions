@@ -1,5 +1,6 @@
-import { FormEvent, useState } from "react";
-import { api, fmtDate, monthName } from "../api";
+import { useState } from "react";
+import type { FormEvent, ReactNode } from "react";
+import { api, apiUrl, fmtDate, monthName } from "../api";
 import { Badge, Empty, ErrorBox, Loading, Pager, tone, useLoad, useToast, confirmDo } from "../ui";
 
 const TABS = ["Overview", "Applications", "Enrollments", "Certificates", "Internships", "Inquiries", "Messages", "Employees & Payslips", "Users", "Content"] as const;
@@ -116,7 +117,7 @@ function Certificates() {
   const act = useAct();
   return <Paged<any> path="/admin/certificates" head={["Certificate ID", "Student", "Programme", "Issued", "Status", ""]} empty="No certificates issued yet."
     render={(c, reload) => <tr key={c.id}><td>{c.certificateId}</td><td>{nm(c.enrollment.user)}</td><td>{c.enrollment.internship.title}</td><td>{fmtDate(c.issuedAt)}</td><td>{c.revoked ? <Badge tone="bad">Revoked: {c.revokedReason}</Badge> : <Badge tone="good">Valid</Badge>}</td>
-      <td>{!c.revoked && <button className="btn sm danger" onClick={() => { const reason = window.prompt("Reason for revoking?"); if (reason && reason.length >= 3) act(() => api(`/admin/certificates/${c.id}/revoke`, { method: "POST", body: { reason } }), "Revoked", reload); }}>Revoke</button>}</td></tr>} />;
+      <td><div className="row">{!c.revoked && <a className="btn sm" href={apiUrl(`/certificates/${c.certificateId}/pdf`)} target="_blank" rel="noopener noreferrer">PDF</a>}{!c.revoked && <button className="btn sm danger" onClick={() => { const reason = window.prompt("Reason for revoking?"); if (reason && reason.length >= 3) act(() => api(`/admin/certificates/${c.id}/revoke`, { method: "POST", body: { reason } }), "Revoked", reload); }}>Revoke</button>}</div></td></tr>} />;
 }
 
 function InternshipsAdmin() {
@@ -273,7 +274,7 @@ function Settings() {
   if (loading) return <Loading />;
   return (
     <>
-      <p className="muted">Company information shown on the Our Company page.</p>
+      <p className="muted">Company information shown on the Our Company page. Set certificate.signatoryName and certificate.signatoryTitle to print a name and title above the signature line on certificates.</p>
       <Table head={["Key", "Value", ""]}>{data?.map((s) => <tr key={s.id}><td>{s.key}</td><td>{JSON.stringify(s.value)}</td>
         <td><button className="btn sm" onClick={() => { const v = window.prompt(`New value for ${s.key}`, typeof s.value === "string" ? s.value : JSON.stringify(s.value)); if (v !== null) act(() => api(`/admin/settings/${s.key}`, { method: "PUT", body: { value: v } }), "Saved", reload); }}>Edit</button></td></tr>)}</Table>
     </>
