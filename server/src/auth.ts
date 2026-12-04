@@ -61,3 +61,12 @@ authRouter.get("/me", requireAuth, asyncHandler<AuthedRequest>(async (req, res) 
   const u = await prisma.user.findUnique({ where: { id: req.user!.id }, select: { id: true, email: true, role: true, profile: true } });
   res.json(u);
 }));
+
+authRouter.post("/change-password", requireAuth, asyncHandler<AuthedRequest>(async (req, res) => {
+  const b = z.object({ currentPassword: z.string().min(1).max(200), newPassword: z.string().min(8).max(72) }).parse(req.body);
+  const u = await prisma.user.findUnique({ where: { id: req.user!.id } });
+  if (!u || !(await bcrypt.compare(b.currentPassword, u.passwordHash))) return res.status(401).json({ error: "Current password is incorrect" });
+  await prisma.user.update({ where: { id: u.id }, data: { passwordHash: await bcrypt.hash(b.newPassword, 12) } });
+  await prisma.auditLog.create({ data: { userId: u.id, action: "PASSWORD_CHANGED" } });
+  res.json({ ok: true });
+}));

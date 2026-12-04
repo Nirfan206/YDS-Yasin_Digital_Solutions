@@ -2,6 +2,7 @@ import { Router } from "express";
 import { prisma } from "./db";
 import { asyncHandler } from "./http";
 import { requireAuth, AuthedRequest } from "./auth";
+import { internMe } from "./internships";
 
 export const meRouter = Router();
 meRouter.use(requireAuth);
@@ -22,3 +23,13 @@ meRouter.get("/payslips", asyncHandler<AuthedRequest>(async (req, res) => {
     orderBy: [{ year: "desc" }, { month: "desc" }],
   }));
 }));
+
+meRouter.get("/notifications", asyncHandler<AuthedRequest>(async (req, res) => {
+  res.json(await prisma.notification.findMany({ where: { userId: req.user!.id }, orderBy: { createdAt: "desc" }, take: 50 }));
+}));
+meRouter.post("/notifications/read", asyncHandler<AuthedRequest>(async (req, res) => {
+  await prisma.notification.updateMany({ where: { userId: req.user!.id, readAt: null }, data: { readAt: new Date() } });
+  res.json({ ok: true });
+}));
+
+meRouter.use(internMe);

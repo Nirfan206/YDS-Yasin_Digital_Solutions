@@ -1,0 +1,89 @@
+import { useEffect, useState } from "react";
+import { Link, NavLink, Route, Routes, useLocation, Navigate } from "react-router-dom";
+import { Menu, Moon, Sun, X } from "lucide-react";
+import { useAuth, Protected } from "./auth";
+import { Home, About, Company, Services, ServiceDetail, Products, Projects, Careers, Contact, Quote, Privacy, Terms, Blog, BlogPost, NotFound } from "./pages/Public";
+import { Internships, InternshipDetail, Apply } from "./pages/Internships";
+import { Login, Register } from "./pages/Auth";
+import { Verify } from "./pages/Verify";
+import { Portal } from "./pages/Portal";
+import { Admin } from "./pages/Admin";
+
+function Nav() {
+  const { me, logout } = useAuth();
+  const [open, setOpen] = useState(false);
+  const [dark, setDark] = useState(() => (localStorage.getItem("yds_theme") ? localStorage.getItem("yds_theme") === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches));
+  const loc = useLocation();
+  useEffect(() => { document.documentElement.dataset.theme = dark ? "dark" : "light"; localStorage.setItem("yds_theme", dark ? "dark" : "light"); }, [dark]);
+  useEffect(() => { setOpen(false); window.scrollTo(0, 0); }, [loc.pathname]);
+  return (
+    <header className="nav"><div className="container bar">
+      <Link to="/" className="logo">YDS <span>Yasin Digital Solutions</span></Link>
+      <nav className={`links ${open ? "open" : ""}`} aria-label="Main">
+        <NavLink to="/services">Services</NavLink><NavLink to="/projects">Portfolio</NavLink><NavLink to="/internships">Internships</NavLink>
+        <NavLink to="/company">Our Company</NavLink><NavLink to="/blog">Blog</NavLink><NavLink to="/verify">Verify Certificate</NavLink><NavLink to="/contact">Contact</NavLink>
+      </nav>
+      <div className="row">
+        <button className="btn sm" aria-label="Toggle dark mode" onClick={() => setDark(!dark)}>{dark ? <Sun size={15} /> : <Moon size={15} />}</button>
+        {me ? <><Link className="btn sm" to={me.role === "ADMIN" ? "/admin" : "/portal"}>{me.role === "ADMIN" ? "Admin" : "My Portal"}</Link><button className="btn sm" onClick={logout}>Logout</button></>
+          : <><Link className="btn sm" to="/login">Login</Link><Link className="btn sm primary" to="/register">Register</Link></>}
+        <button className="btn sm burger" aria-label="Menu" onClick={() => setOpen(!open)}>{open ? <X size={16} /> : <Menu size={16} />}</button>
+      </div>
+    </div></header>
+  );
+}
+
+function Footer() {
+  return (
+    <footer><div className="container">
+      <div className="cols">
+        <div><h4>Yasin Digital Solutions</h4><p>Software, AI and technology training.<br />Guntur, Andhra Pradesh, India.<br />Established 24 September 2025.</p></div>
+        <div><h4>Company</h4><Link to="/about">About Us</Link><br /><Link to="/company">Our Company</Link><br /><Link to="/careers">Careers</Link><br /><Link to="/products">Our Products</Link></div>
+        <div><h4>Services</h4><Link to="/services">All Services</Link><br /><Link to="/quote">Request a Quote</Link><br /><Link to="/internships">Internships</Link></div>
+        <div><h4>Legal</h4><Link to="/privacy">Privacy Policy</Link><br /><Link to="/terms">Terms and Conditions</Link><br /><Link to="/verify">Verify Certificate</Link></div>
+      </div>
+      <p style={{ marginTop: 22, fontSize: 13 }}>© {new Date().getFullYear()} Yasin Digital Solutions. Udyam Registration: UDYAM-AP-04-0114430.</p>
+    </div></footer>
+  );
+}
+
+export default function App() {
+  return (
+    <>
+      <Nav />
+      <main>
+        <Routes>
+          <Route path="/" element={<Home />} />
+          <Route path="/about" element={<About />} />
+          <Route path="/company" element={<Company />} />
+          <Route path="/services" element={<Services />} />
+          <Route path="/services/:slug" element={<ServiceDetail />} />
+          <Route path="/software-development" element={<Navigate to="/services/software-development" replace />} />
+          <Route path="/web-development" element={<Navigate to="/services/web-development" replace />} />
+          <Route path="/mobile-app-development" element={<Navigate to="/services/mobile-app-development" replace />} />
+          <Route path="/ai-ml-solutions" element={<Navigate to="/services/ai-ml-solutions" replace />} />
+          <Route path="/products" element={<Products />} />
+          <Route path="/projects" element={<Projects />} />
+          <Route path="/blog" element={<Blog />} />
+          <Route path="/blog/:slug" element={<BlogPost />} />
+          <Route path="/internships" element={<Internships />} />
+          <Route path="/internships/:id" element={<InternshipDetail />} />
+          <Route path="/apply/:id" element={<Protected role="INTERN"><Apply /></Protected>} />
+          <Route path="/careers" element={<Careers />} />
+          <Route path="/contact" element={<Contact />} />
+          <Route path="/quote" element={<Quote />} />
+          <Route path="/login" element={<Login />} />
+          <Route path="/register" element={<Register />} />
+          <Route path="/verify" element={<Verify />} />
+          <Route path="/verify/:id" element={<Verify />} />
+          <Route path="/portal" element={<Portal />} />
+          <Route path="/admin" element={<Protected role="ADMIN"><Admin /></Protected>} />
+          <Route path="/privacy" element={<Privacy />} />
+          <Route path="/terms" element={<Terms />} />
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+      </main>
+      <Footer />
+    </>
+  );
+}

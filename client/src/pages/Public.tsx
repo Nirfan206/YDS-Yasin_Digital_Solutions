@@ -1,0 +1,220 @@
+import { FormEvent, useState } from "react";
+import { Link, useParams, useSearchParams } from "react-router-dom";
+import { motion } from "framer-motion";
+import { Code2, Globe, Smartphone, Brain, Cloud, GraduationCap } from "lucide-react";
+import { api, fmtDate } from "../api";
+import { Empty, ErrorBox, Loading, useLoad } from "../ui";
+
+const icons: Record<string, JSX.Element> = {
+  "software-development": <Code2 />, "web-development": <Globe />, "mobile-app-development": <Smartphone />,
+  "ai-ml-solutions": <Brain />, "cloud-digital-solutions": <Cloud />,
+};
+const Section = ({ title, sub, alt, children }: { title: string; sub?: string; alt?: boolean; children: React.ReactNode }) => (
+  <section className={`block ${alt ? "alt" : ""}`}><div className="container"><h2 className="title">{title}</h2>{sub && <p className="sub">{sub}</p>}{children}</div></section>
+);
+const Page = ({ title, children }: { title: string; children: React.ReactNode }) => (
+  <section className="block"><div className="container" style={{ maxWidth: 820 }}><h1>{title}</h1>{children}</div></section>
+);
+
+export function Home() {
+  const svc = useLoad(() => api<any[]>("/services"));
+  const ints = useLoad(() => api<any[]>("/internships"));
+  return (
+    <>
+      <div className="hero"><div className="container">
+        <span className="pill">Established in 2025</span>
+        <motion.h1 initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }}>Building Digital Solutions for a Smarter Future</motion.h1>
+        <p>Yasin Digital Solutions empowers businesses and institutions through innovative software development, AI-powered applications, mobile solutions, and professional technology training.</p>
+        <div className="row" style={{ marginTop: 22 }}>
+          <Link className="btn primary" to="/services">Explore Our Services</Link><Link className="btn" to="/quote">Start a Project</Link><Link className="btn" to="/internships">Explore Internships</Link>
+        </div>
+      </div></div>
+      <Section title="What we do" sub="End-to-end technology services from our base in Guntur, Andhra Pradesh.">
+        {svc.loading ? <Loading /> : svc.error ? <ErrorBox text={svc.error} /> : !svc.data?.length ? <Empty text="Services will appear here once published." /> :
+          <div className="grid">{svc.data.map((s) => (
+            <motion.div key={s.id} whileHover={{ y: -3 }}><Link to={`/services/${s.slug}`} className="card"><div style={{ color: "var(--brand)" }}>{icons[s.slug] || <Code2 />}</div><h3>{s.title}</h3><p className="muted">{s.summary}</p></Link></motion.div>))}</div>}
+      </Section>
+      <Section title="Internships and training" sub="Learn by building real projects with mentor guidance." alt>
+        {ints.loading ? <Loading /> : !ints.data?.length ? <Empty text="No internships are open right now." /> :
+          <div className="grid">{ints.data.slice(0, 4).map((i) => <Link key={i.id} to={`/internships/${i.id}`} className="card"><GraduationCap color="var(--brand)" /><h3>{i.category}</h3><p className="muted">{i.durationMonths} month(s) · {i.mode.replace("_", " ").toLowerCase()}</p></Link>)}</div>}
+        <p style={{ marginTop: 16 }}><Link className="btn primary" to="/internships">See all internships</Link></p>
+      </Section>
+      <Section title="Our journey">
+        <div className="timeline"><div className="t"><b>2025</b><br /><span className="muted">Establishment of Yasin Digital Solutions (24 September 2025).</span></div></div>
+        <p className="muted">More milestones will be added here as they happen.</p>
+      </Section>
+      <Section title="Have a project in mind?" alt>
+        <p className="sub">Tell us what you need and we will respond with next steps.</p>
+        <Link className="btn primary" to="/quote">Request a Quote</Link>
+      </Section>
+    </>
+  );
+}
+
+export const About = () => (
+  <Page title="About Us">
+    <p>Yasin Digital Solutions (YDS) is a technology services company based in Guntur, Andhra Pradesh, India. We provide software development, web and mobile application development, AI-powered solutions, IT consulting, and professional internship and training opportunities.</p>
+    <p>The company was established on 24 September 2025 and is registered as a Micro Enterprise (Services) under Udyam Registration UDYAM-AP-04-0114430.</p>
+    <p><Link className="btn primary" to="/services">Our services</Link> <Link className="btn" to="/contact">Contact us</Link></p>
+  </Page>
+);
+
+export function Company() {
+  const s = useLoad(() => api<Record<string, any>>("/settings"));
+  const v = (k: string, d: string) => s.data?.[k] ?? d;
+  return (
+    <Page title="Our Company">
+      <div className="card"><table><tbody>
+        <tr><th>Name</th><td>{v("company.name", "Yasin Digital Solutions")}</td></tr>
+        <tr><th>Established</th><td>{fmtDate(v("company.established", "2025-09-24"))}</td></tr>
+        <tr><th>Location</th><td>{v("company.location", "Guntur, Andhra Pradesh, India")}</td></tr>
+        <tr><th>Classification</th><td>{v("company.classification", "Micro Enterprise (Services)")}</td></tr>
+        <tr><th>Udyam Registration</th><td>{v("company.udyam", "UDYAM-AP-04-0114430")}</td></tr>
+        <tr><th>Website</th><td>{v("company.website", "yasindigitalsolutions.com")}</td></tr>
+      </tbody></table></div>
+      <h2>Timeline</h2>
+      <div className="timeline"><div className="t"><b>2025</b><br />Establishment of Yasin Digital Solutions.</div></div>
+    </Page>
+  );
+}
+
+export function Services() {
+  const { data, loading, error } = useLoad(() => api<any[]>("/services"));
+  return (
+    <Section title="Services" sub="Choose a service to see what is included and request a quotation.">
+      {loading ? <Loading /> : error ? <ErrorBox text={error} /> : !data?.length ? <Empty text="No services published yet." /> :
+        <div className="grid">{data.map((s) => <Link key={s.id} to={`/services/${s.slug}`} className="card"><div style={{ color: "var(--brand)" }}>{icons[s.slug] || <Code2 />}</div><h3>{s.title}</h3><p className="muted">{s.summary}</p></Link>)}</div>}
+    </Section>
+  );
+}
+
+export function ServiceDetail() {
+  const { slug } = useParams();
+  const { data, loading, error } = useLoad(() => api<any>(`/services/${slug}`), [slug]);
+  if (loading) return <div className="container" style={{ padding: 40 }}><Loading /></div>;
+  if (error || !data) return <Page title="Service not found"><ErrorBox text={error || "Not found"} /><Link to="/services">Back to services</Link></Page>;
+  return (
+    <Section title={data.title} sub={data.summary}>
+      <p style={{ maxWidth: 760 }}>{data.description}</p>
+      <h3>What is included</h3>
+      <div className="grid">{data.features.map((f: string) => <div className="card" key={f}>{f}</div>)}</div>
+      {data.technologies.length > 0 && <><h3>Technologies</h3><div className="tags">{data.technologies.map((t: string) => <span className="tag" key={t}>{t}</span>)}</div></>}
+      <h3>Interested?</h3>
+      <div className="row"><Link className="btn primary" to={`/quote?service=${encodeURIComponent(data.title)}`}>Request a Quotation</Link><Link className="btn" to={`/contact`}>Ask a question</Link></div>
+      <InquiryForm defaultService={data.title} compact />
+    </Section>
+  );
+}
+
+export const Products = () => (
+  <Page title="Our Products"><Empty text="No products have been launched yet. Check back soon." /></Page>
+);
+
+export function Projects() {
+  const { data, loading, error } = useLoad(() => api<any[]>("/projects"));
+  const t = useLoad(() => api<any[]>("/testimonials"));
+  return (
+    <Section title="Projects / Portfolio" sub="Published work appears here.">
+      {loading ? <Loading /> : error ? <ErrorBox text={error} /> : !data?.length ? <Empty text="No projects have been published yet." /> :
+        <div className="grid">{data.map((p) => <div className="card" key={p.id}><h3>{p.title}</h3><p className="muted">{p.summary}</p><div className="tags">{p.techStack.map((x: string) => <span className="tag" key={x}>{x}</span>)}</div>{p.liveUrl && <p><a href={p.liveUrl} target="_blank" rel="noopener noreferrer">Visit project</a></p>}</div>)}</div>}
+      {!!t.data?.length && <><h3 style={{ marginTop: 30 }}>Testimonials</h3><div className="grid">{t.data.map((x) => <div className="card" key={x.id}><p>“{x.quote}”</p><b>{x.authorName}</b><div className="muted">{x.authorRole}</div></div>)}</div></>}
+    </Section>
+  );
+}
+
+export function Blog() {
+  const { data, loading, error } = useLoad(() => api<any[]>("/blog"));
+  return (
+    <Section title="Blog">
+      {loading ? <Loading /> : error ? <ErrorBox text={error} /> : !data?.length ? <Empty text="No posts yet." /> :
+        <div className="grid">{data.map((p) => <Link key={p.slug} to={`/blog/${p.slug}`} className="card"><h3>{p.title}</h3><p className="muted">{p.excerpt}</p><small className="muted">{p.publishedAt && fmtDate(p.publishedAt)}</small></Link>)}</div>}
+    </Section>
+  );
+}
+export function BlogPost() {
+  const { slug } = useParams();
+  const { data, loading, error } = useLoad(() => api<any>(`/blog/${slug}`), [slug]);
+  if (loading) return <div className="container" style={{ padding: 40 }}><Loading /></div>;
+  if (error || !data) return <Page title="Post not found"><Link to="/blog">Back to blog</Link></Page>;
+  return <Page title={data.title}><p className="muted">{data.publishedAt && fmtDate(data.publishedAt)}</p><div style={{ whiteSpace: "pre-wrap" }}>{data.content}</div></Page>;
+}
+
+export const Careers = () => (
+  <Page title="Careers">
+    <Empty text="There are no open positions right now." />
+    <p>Interested in working with us in the future? Send a message from the <Link to="/contact">contact page</Link>, or explore our <Link to="/internships">internships</Link>.</p>
+  </Page>
+);
+
+function Ack({ text }: { text: string }) { return <div className="alert ok" role="status">{text}</div>; }
+
+export function Contact() {
+  const [state, setState] = useState<"idle" | "busy" | "done">("idle");
+  const [err, setErr] = useState("");
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault(); const f = new FormData(e.currentTarget); setState("busy"); setErr("");
+    try { await api("/contact", { method: "POST", body: { name: f.get("name"), email: f.get("email"), message: f.get("message") } }); setState("done"); }
+    catch (x: any) { setErr(x.message); setState("idle"); }
+  }
+  return (
+    <Page title="Contact Us">
+      <p className="muted">Guntur, Andhra Pradesh, India · yasindigitalsolutions.com</p>
+      {state === "done" ? <Ack text="Thank you. We received your message and will get back to you." /> :
+        <form className="f" onSubmit={submit}>
+          <label className="l">Name<input name="name" required minLength={2} maxLength={100} /></label>
+          <label className="l">Email<input name="email" type="email" required /></label>
+          <label className="l">Message<textarea name="message" required minLength={5} maxLength={3000} /></label>
+          {err && <ErrorBox text={err} />}
+          <button className="btn primary" disabled={state === "busy"}>{state === "busy" ? "Sending..." : "Send message"}</button>
+        </form>}
+    </Page>
+  );
+}
+
+export function InquiryForm({ defaultService, compact }: { defaultService?: string; compact?: boolean }) {
+  const svc = useLoad(() => api<any[]>("/services"));
+  const [state, setState] = useState<"idle" | "busy" | "done">("idle");
+  const [err, setErr] = useState("");
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault(); const f = new FormData(e.currentTarget); setState("busy"); setErr("");
+    try {
+      await api("/inquiries", { method: "POST", body: { service: f.get("service"), name: f.get("name"), email: f.get("email"), phone: f.get("phone") || undefined, details: f.get("details"), budget: f.get("budget") || undefined } });
+      setState("done");
+    } catch (x: any) { setErr(x.message); setState("idle"); }
+  }
+  if (state === "done") return <Ack text="Thank you. Your inquiry was received and our team will review it and contact you." />;
+  return (
+    <form className="f" onSubmit={submit} style={compact ? { marginTop: 14 } : undefined}>
+      {compact && <h3 style={{ margin: 0 }}>Service inquiry</h3>}
+      <label className="l">Service<select name="service" defaultValue={defaultService || ""} required><option value="" disabled>Select a service</option>{svc.data?.map((s) => <option key={s.id}>{s.title}</option>)}<option>Other / Not sure</option></select></label>
+      <label className="l">Estimated budget<select name="budget" defaultValue=""><option value="">Prefer not to say</option><option>Under ₹25,000</option><option>₹25,000 – ₹1,00,000</option><option>₹1,00,000 – ₹5,00,000</option><option>Above ₹5,00,000</option></select></label>
+      <label className="l">Project requirements<textarea name="details" required minLength={10} maxLength={3000} /></label>
+      <label className="l">Your name<input name="name" required minLength={2} maxLength={100} /></label>
+      <label className="l">Email<input name="email" type="email" required /></label>
+      <label className="l">Phone (optional)<input name="phone" maxLength={20} /></label>
+      {err && <ErrorBox text={err} />}
+      <button className="btn primary" disabled={state === "busy"}>{state === "busy" ? "Submitting..." : "Submit inquiry"}</button>
+    </form>
+  );
+}
+
+export function Quote() {
+  const [sp] = useSearchParams();
+  return <Page title="Request a Quote"><p className="muted">Describe your project and we will get back to you with a quotation.</p><InquiryForm defaultService={sp.get("service") || undefined} /></Page>;
+}
+
+export const Privacy = () => (
+  <Page title="Privacy Policy">
+    <p className="muted">Draft for review. Have this checked by a qualified professional before relying on it.</p>
+    <p>Yasin Digital Solutions collects only the information you submit: contact details, project inquiries, internship applications and account details. We use it to respond to you, run the internship programme, and operate our services.</p>
+    <p>Passwords are stored as one-way hashes. We do not sell personal information. Certificate verification pages show only the holder’s name, programme and dates.</p>
+    <p>To ask about or request removal of your data, contact us from the <Link to="/contact">contact page</Link>.</p>
+  </Page>
+);
+export const Terms = () => (
+  <Page title="Terms and Conditions">
+    <p className="muted">Draft for review. Have this checked by a qualified professional before relying on it.</p>
+    <p>By using this website you agree to provide accurate information and not to misuse the platform. Quotations are estimates until confirmed in writing. Internship certificates are issued only after the programme’s completion requirements are verified by an administrator, and may be revoked if issued in error.</p>
+  </Page>
+);
+export const NotFound = () => <Page title="Page not found"><p>That page does not exist. <Link to="/">Go home</Link></p></Page>;

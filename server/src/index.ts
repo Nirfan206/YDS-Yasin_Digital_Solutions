@@ -9,6 +9,8 @@ import { authRouter } from "./auth";
 import { publicRouter } from "./public";
 import { adminRouter } from "./admin";
 import { meRouter } from "./me";
+import { publicInternships } from "./internships";
+import { publicContent } from "./cms";
 
 const env = z.object({
   DATABASE_URL: z.string().min(10),
@@ -31,6 +33,8 @@ app.use("/api", rateLimit({ windowMs: fifteenMin, limit: 300 }));
 // Strict limit only on credential endpoints (NOT on /api/auth/me, which the frontend calls often).
 app.use(["/api/auth/login", "/api/auth/register"], rateLimit({ windowMs: fifteenMin, limit: 20 }));
 
+app.use(["/api/inquiries", "/api/contact"], rateLimit({ windowMs: fifteenMin, limit: 30 }));
+
 // Liveness: does not touch the database, so a sleeping Neon DB cannot fail the health check.
 app.get("/api/health", (_req, res) => { res.json({ ok: true }); });
 // Readiness: checks the database.
@@ -41,6 +45,8 @@ app.get("/api/health/db", asyncHandler(async (_req, res) => {
 
 app.use("/api/auth", authRouter);
 app.use("/api", publicRouter);
+app.use("/api", publicInternships);
+app.use("/api", publicContent);
 app.use("/api/me", meRouter);
 app.use("/api/admin", adminRouter);
 

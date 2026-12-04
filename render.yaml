@@ -21,3 +21,16 @@ services:
         sync: false
       - key: MIN_ATTENDANCE_PERCENT
         value: "75"
+  - type: web
+    name: yds-web
+    runtime: static
+    rootDir: client
+    buildCommand: npm install && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_URL
+        sync: false
