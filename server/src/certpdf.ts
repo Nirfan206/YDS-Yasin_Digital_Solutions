@@ -1,3 +1,5 @@
+import fs from "fs";
+import path from "path";
 import PDFDocument from "pdfkit";
 import QRCode from "qrcode";
 
@@ -7,6 +9,12 @@ export type CertData = {
 };
 
 const NAVY = "#0b1b3a", BLUE = "#1d5fe0", LIGHT = "#2b8cff", GREY = "#5a6b88", INK = "#1d3f9e";
+
+// Director's signature image: server/assets/director-signature.png (works from src/ with tsx and from dist/ after build).
+// If the file is missing, the certificate still renders, just without the signature image.
+const SIGNATURE_PATH = path.join(__dirname, "..", "assets", "director-signature.png");
+const SIGNATURE_RATIO = 763 / 274; // width / height of the cropped PNG
+
 // Built-in PDF fonts only cover Latin characters, so anything else is dropped rather than printed as garbage.
 const safe = (s: string) => s.replace(/[^\x20-\x7E\u00A0-\u00FF]/g, "").replace(/\s+/g, " ").trim();
 const fmt = (d: Date) => d.toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric", timeZone: "UTC" });
@@ -28,6 +36,7 @@ function ring(doc: PDFKit.PDFDocument, text: string, cx: number, cy: number, rad
   });
 }
 
+// Round seal. No address or establishment year: company name on top, "OFFICIAL SEAL" below.
 function stamp(doc: PDFKit.PDFDocument, cx: number, cy: number) {
   const r = 66;
   doc.save();
@@ -36,15 +45,15 @@ function stamp(doc: PDFKit.PDFDocument, cx: number, cy: number) {
   doc.circle(cx, cy, r - 4.5).lineWidth(0.8).stroke();
   doc.circle(cx, cy, r - 30).lineWidth(0.8).stroke();
   ring(doc, "YASIN DIGITAL SOLUTIONS", cx, cy, 41.5, true, 6.6);
-  ring(doc, "GUNTUR  \u2022  ANDHRA PRADESH", cx, cy, 54, false, 6.2);
-  doc.font("Helvetica-Bold").fontSize(19).text("YDS", cx - 30, cy - 13, { width: 60, align: "center", lineBreak: false });
-  doc.font("Helvetica").fontSize(6.4).text("ESTD. 2025", cx - 30, cy + 8, { width: 60, align: "center", lineBreak: false, characterSpacing: 1 });
+  ring(doc, "OFFICIAL SEAL", cx, cy, 54, false, 6.2);
+  doc.font("Helvetica-Bold").fontSize(19).text("YDS", cx - 30, cy - 7, { width: 60, align: "center", lineBreak: false });
   for (const sx of [-1, 1]) doc.circle(cx + sx * 48.5, cy, 1.7).fill();
   doc.restore();
 }
 
 export async function buildCertificatePdf(d: CertData): Promise<Buffer> {
   const qr = await QRCode.toBuffer(d.verifyUrl, { margin: 1, width: 400, errorCorrectionLevel: "M", color: { dark: NAVY, light: "#FFFFFF" } });
+  const hasSignature = fs.existsSync(SIGNATURE_PATH);
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: "A4", layout: "landscape", margin: 0,
       info: { Title: `Certificate ${d.certificateId}`, Author: "Yasin Digital Solutions", Subject: "Certificate of Completion" } });
@@ -59,10 +68,9 @@ export async function buildCertificatePdf(d: CertData): Promise<Buffer> {
     doc.rect(25, 25, W - 50, H - 50).lineWidth(1).stroke(LIGHT);
     for (const [x, y] of [[25, 25], [W - 25, 25], [25, H - 25], [W - 25, H - 25]]) doc.circle(x, y, 5).fill(BLUE);
 
-    // Header
+    // Header (title only: no address, no establishment date)
     center("YASIN DIGITAL SOLUTIONS", 46, "Helvetica-Bold", 21, NAVY, 3);
-    center("Guntur, Andhra Pradesh, India   |   Established 24 September 2025", 74, "Helvetica", 9.5, GREY);
-    doc.moveTo(W / 2 - 90, 94).lineTo(W / 2 + 90, 94).lineWidth(1.2).stroke(LIGHT);
+    doc.moveTo(W / 2 - 90, 82).lineTo(W / 2 + 90, 82).lineWidth(1.2).stroke(LIGHT);
 
     // Title
     center("CERTIFICATE", 108, "Times-Bold", 42, BLUE, 7);
@@ -80,7 +88,7 @@ export async function buildCertificatePdf(d: CertData): Promise<Buffer> {
     const body = `has successfully completed the ${safe(d.program)} (${modeText(d.mode)}, ${months}) at Yasin Digital Solutions, from ${fmt(d.startDate)} to ${fmt(d.endDate)}, having fulfilled the completion requirements of the programme.`;
     doc.font("Times-Roman").fontSize(13.5).fillColor(NAVY).text(body, 110, 282, { width: W - 220, align: "center", lineGap: 4 });
 
-    // Bottom: QR + details (left), stamp (centre), signature (right)
+    // Bottom: QR + details (left), seal (centre), director signature (right)
     const by = 410;
     doc.image(qr, 58, by, { width: 92 });
     doc.font("Helvetica").fontSize(7).fillColor(GREY).text("SCAN TO VERIFY", 58, by + 95, { width: 92, align: "center", lineBreak: false, characterSpacing: 0.8 });
@@ -94,11 +102,19 @@ export async function buildCertificatePdf(d: CertData): Promise<Buffer> {
 
     stamp(doc, W / 2 + 30, by + 52);
 
-    const sx = W - 58 - 170, sy = by + 62;
-    if (d.signatoryName) center2(doc, safe(d.signatoryName), sx, sy - 22, 170, "Times-BoldItalic", 15, NAVY);
-    doc.moveTo(sx, sy).lineTo(sx + 170, sy).lineWidth(0.9).stroke(NAVY);
-    doc.font("Helvetica-Bold").fontSize(9.5).fillColor(NAVY).text(d.signatoryTitle ? safe(d.signatoryTitle) : "Authorized Signatory", sx, sy + 6, { width: 170, align: "center", lineBreak: false });
-    doc.font("Helvetica").fontSize(8.5).fillColor(GREY).text("Yasin Digital Solutions", sx, sy + 20, { width: 170, align: "center", lineBreak: false });
+    // Signature block
+    const sw = 170, sx = W - 58 - sw, sy = by + 62;
+    const signatory = d.signatoryName ? safe(d.signatoryName) : "";
+    if (hasSignature) {
+            doc.image(SIGNATURE_PATH, sx, sy - 52 + 3, { fit: [sw, 52], align: "center", valign: "bottom" });
+    } else if (signatory) {
+      center2(doc, signatory, sx, sy - 22, sw, "Times-BoldItalic", 15, NAVY); // typed fallback when no image
+    }
+    doc.moveTo(sx, sy).lineTo(sx + sw, sy).lineWidth(0.9).stroke(NAVY);
+    let ty = sy + 6;
+    if (hasSignature && signatory) { center2(doc, signatory, sx, ty, sw, "Helvetica-Bold", 10, NAVY); ty += 14; }
+    center2(doc, d.signatoryTitle ? safe(d.signatoryTitle) : "Director", sx, ty, sw, "Helvetica-Bold", 9.5, NAVY);
+    center2(doc, "Yasin Digital Solutions", sx, ty + 14, sw, "Helvetica", 8.5, GREY);
 
     doc.font("Helvetica").fontSize(7).fillColor(GREY).text("This certificate can be verified by scanning the QR code or entering the certificate ID at the verification page. Udyam Registration: UDYAM-AP-04-0114430.", 60, H - 46, { width: W - 120, align: "center", lineBreak: false });
     doc.end();
