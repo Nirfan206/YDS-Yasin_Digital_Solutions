@@ -523,12 +523,7 @@ model AgentTask {
 
   agent AgentDefinition @relation(fields: [agentId], references: [id], onDelete: Restrict)
 
-  createdBy User? @relation(
-    "AgentTaskCreator",
-    fields: [createdById],
-    references: [id],
-    onDelete: SetNull
-  )
+  createdBy User? @relation("AgentTaskCreator", fields: [createdById], references: [id], onDelete: SetNull)
 
   runs      AgentRun[]
   approvals AgentApproval[]
@@ -555,17 +550,9 @@ model AgentRun {
   taskId  String
   agentId String
 
-  task AgentTask @relation(
-    fields: [taskId],
-    references: [id],
-    onDelete: Cascade
-  )
+  task AgentTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
 
-  agent AgentDefinition @relation(
-    fields: [agentId],
-    references: [id],
-    onDelete: Restrict
-  )
+  agent AgentDefinition @relation(fields: [agentId], references: [id], onDelete: Restrict)
 
   events AgentEvent[]
 
@@ -589,25 +576,11 @@ model AgentApproval {
   requestedById String
   reviewedById  String?
 
-  task AgentTask @relation(
-    fields: [taskId],
-    references: [id],
-    onDelete: Cascade
-  )
+  task AgentTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
 
-  requestedBy User @relation(
-    "ApprovalRequester",
-    fields: [requestedById],
-    references: [id],
-    onDelete: Restrict
-  )
+  requestedBy User @relation("ApprovalRequester", fields: [requestedById], references: [id], onDelete: Restrict)
 
-  reviewedBy User? @relation(
-    "ApprovalReviewer",
-    fields: [reviewedById],
-    references: [id],
-    onDelete: SetNull
-  )
+  reviewedBy User? @relation("ApprovalReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
 
   @@index([status, requestedAt])
   @@index([taskId])
@@ -627,23 +600,11 @@ model AgentEvent {
   taskId  String?
   runId   String?
 
-  agent AgentDefinition? @relation(
-    fields: [agentId],
-    references: [id],
-    onDelete: SetNull
-  )
+  agent AgentDefinition? @relation(fields: [agentId], references: [id], onDelete: SetNull)
 
-  task AgentTask? @relation(
-    fields: [taskId],
-    references: [id],
-    onDelete: SetNull
-  )
+  task AgentTask? @relation(fields: [taskId], references: [id], onDelete: SetNull)
 
-  run AgentRun? @relation(
-    fields: [runId],
-    references: [id],
-    onDelete: SetNull
-  )
+  run AgentRun? @relation(fields: [runId], references: [id], onDelete: SetNull)
 
   @@index([createdAt])
   @@index([agentId, createdAt])
