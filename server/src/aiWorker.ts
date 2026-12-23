@@ -2,22 +2,33 @@
 import { prisma } from "./db";
 
 // --------------------------------------------------
-// Gemini configuration
+// Configuration
 // --------------------------------------------------
 
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY?.trim();
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 
-const GEMINI_MODEL = (
-  process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite"
-).replace(/^models\//, "");
+const GEMINI_MODEL =
+  process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 
 const POLL_INTERVAL_MS = 15000;
-const MAX_OUTPUT_TOKENS = 4096;
 const REQUEST_TIMEOUT_MS = 90000;
+const MAX_OUTPUT_TOKENS = 4096;
 const MAX_RETRIES = 4;
+
+// Retry delays: 30 seconds, 2 minutes, 5 minutes.
+const RETRY_DELAYS_MS = [
+  30_000,
+  120_000,
+  300_000,
+];
 
 let workerTimer: ReturnType<typeof setInterval> | null = null;
 let processing = false;
+let shuttingDown = false;
+
+// --------------------------------------------------
+// Types
+// --------------------------------------------------
 
 type JsonResult = {
   text: string;
@@ -25,32 +36,59 @@ type JsonResult = {
   model: string;
 };
 
-// --------------------------------------------------
-// Utility
-// --------------------------------------------------
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function getErrorMessage(error: unknown): string {
-  return error instanceof Error
-    ? error.message
-    : "Unknown AI execution error";
-}
-
-// --------------------------------------------------
-// Worker event logging
-// --------------------------------------------------
-
-async function logWorkerEvent(data: {
+type WorkerEvent = {
   eventType: string;
   message: string;
   level?: "INFO" | "WARNING" | "ERROR";
   agentId?: string;
   taskId?: string;
   runId?: string;
-}) {
+};
+
+class GeminiError extends Error {
+  status?: number;
+  retryable: boolean;
+
+  constructor(message: string, status?: number) {
+    super(message);
+    this.name = "GeminiError";
+    this.status = status;
+
+    this.retryable =
+      status === 408 ||
+      status === 429 ||
+      status === 500 ||
+      status === 502 ||
+      status === 503 ||
+      status === 504;
+  }
+}
+
+// --------------------------------------------------
+// India day boundary (IST)
+// --------------------------------------------------
+
+function getIndiaDayStart(): Date {
+  const now = new Date();
+
+  const indiaTime = new Date(
+    now.getTime() + 330 * 60 * 1000
+  );
+
+  return new Date(
+    Date.UTC(
+      indiaTime.getUTCFullYear(),
+      indiaTime.getUTCMonth(),
+      indiaTime.getUTCDate()
+    ) - 330 * 60 * 1000
+  );
+}
+
+// --------------------------------------------------
+// Event logging
+// --------------------------------------------------
+
+async function logWorkerEvent(data: WorkerEvent) {
   try {
     await prisma.agentEvent.create({
       data: {
@@ -63,15 +101,45 @@ async function logWorkerEvent(data: {
       },
     });
   } catch (error) {
-    console.error(
-      "[AI Worker] Event logging failed:",
-      getErrorMessage(error)
-    );
+    console.error("[AI Worker] Event logging failed:", error);
   }
 }
 
+// Log a daily-limit warning only once per agent per day.
+async function logDailyLimitOnce(
+  agentId: string,
+  agentName: string,
+  dailyLimit: number
+) {
+  const dayStart = getIndiaDayStart();
+
+  const existing = await prisma.agentEvent.findFirst({
+    where: {
+      agentId,
+      eventType: "DAILY_LIMIT_REACHED",
+      createdAt: {
+        gte: dayStart,
+      },
+    },
+    select: {
+      id: true,
+    },
+  });
+
+  if (existing) return;
+
+  await logWorkerEvent({
+    eventType: "DAILY_LIMIT_REACHED",
+    message:
+      `${agentName} reached its daily execution limit ` +
+      `of ${dailyLimit}. Queued tasks will wait until the next day.`,
+    level: "WARNING",
+    agentId,
+  });
+}
+
 // --------------------------------------------------
-// Gemini API with automatic retries
+// Gemini API
 // --------------------------------------------------
 
 async function callGemini(
@@ -79,185 +147,145 @@ async function callGemini(
   userPrompt: string
 ): Promise<string> {
   if (!GEMINI_API_KEY) {
-    throw new Error("GEMINI_API_KEY is not configured in Render.");
+    throw new GeminiError(
+      "GEMINI_API_KEY is not configured."
+    );
   }
 
   const endpoint =
     "https://generativelanguage.googleapis.com/v1beta/models/" +
     `${encodeURIComponent(GEMINI_MODEL)}:generateContent`;
 
-  const retryableStatuses = [429, 500, 502, 503, 504];
+  const controller = new AbortController();
 
-  for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
-    const controller = new AbortController();
+  const timeout = setTimeout(
+    () => controller.abort(),
+    REQUEST_TIMEOUT_MS
+  );
 
-    const timeout = setTimeout(() => {
-      controller.abort();
-    }, REQUEST_TIMEOUT_MS);
-
-    try {
-      const response = await fetch(endpoint, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-goog-api-key": GEMINI_API_KEY,
+  try {
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": GEMINI_API_KEY,
+      },
+      signal: controller.signal,
+      body: JSON.stringify({
+        systemInstruction: {
+          parts: [{ text: systemInstruction }],
         },
-        signal: controller.signal,
-        body: JSON.stringify({
-          systemInstruction: {
-            parts: [{ text: systemInstruction }],
+        contents: [
+          {
+            role: "user",
+            parts: [{ text: userPrompt }],
           },
-          contents: [
-            {
-              role: "user",
-              parts: [{ text: userPrompt }],
-            },
-          ],
-          generationConfig: {
-            temperature: 0.4,
-            maxOutputTokens: MAX_OUTPUT_TOKENS,
-          },
-        }),
-      });
+        ],
+        generationConfig: {
+          temperature: 0.4,
+          maxOutputTokens: MAX_OUTPUT_TOKENS,
+        },
+      }),
+    });
 
-      const data: any = await response.json().catch(() => ({}));
+    const data: any = await response
+      .json()
+      .catch(() => ({}));
 
-      if (!response.ok) {
-        const apiMessage =
-          data?.error?.message ||
-          `Gemini request failed with HTTP ${response.status}.`;
+    if (!response.ok) {
+      const message =
+        data?.error?.message ||
+        `Gemini API request failed (${response.status})`;
 
-        const errorMessage =
-          `Gemini API error (${response.status}): ${apiMessage}`;
-
-        if (
-          !retryableStatuses.includes(response.status) ||
-          attempt === MAX_RETRIES
-        ) {
-          throw new Error(errorMessage);
-        }
-
-        const retryAfterHeader = response.headers.get("retry-after");
-        const retryAfterSeconds = retryAfterHeader
-          ? Number(retryAfterHeader)
-          : NaN;
-
-        const delay = Number.isFinite(retryAfterSeconds) &&
-          retryAfterSeconds > 0
-          ? Math.min(retryAfterSeconds * 1000, 60000)
-          : Math.min(2000 * Math.pow(2, attempt - 1), 30000);
-
-        console.warn(
-          `[AI Worker] Gemini HTTP ${response.status}. ` +
-          `Retry ${attempt}/${MAX_RETRIES - 1} ` +
-          `in ${delay}ms.`
-        );
-
-        await sleep(delay);
-        continue;
-      }
-
-      const text = data?.candidates?.[0]?.content?.parts
-        ?.map((part: any) => part.text || "")
-        .join("")
-        .trim();
-
-      if (!text) {
-        const blockReason = data?.promptFeedback?.blockReason;
-
-        throw new Error(
-          blockReason
-            ? `Gemini blocked the request: ${blockReason}`
-            : "Gemini returned an empty response."
-        );
-      }
-
-      return text;
-    } catch (error) {
-      const isTimeout =
-        error instanceof Error && error.name === "AbortError";
-
-      const isNetworkError =
-        error instanceof TypeError;
-
-      if (
-        (isTimeout || isNetworkError) &&
-        attempt < MAX_RETRIES
-      ) {
-        const delay = Math.min(
-          2000 * Math.pow(2, attempt - 1),
-          30000
-        );
-
-        console.warn(
-          `[AI Worker] ${isTimeout ? "Request timeout" : "Network error"}. ` +
-          `Retry ${attempt}/${MAX_RETRIES - 1} in ${delay}ms.`
-        );
-
-        await sleep(delay);
-        continue;
-      }
-
-      if (isTimeout) {
-        throw new Error(
-          `Gemini request timed out after ${REQUEST_TIMEOUT_MS / 1000} seconds.`
-        );
-      }
-
-      throw error;
-    } finally {
-      clearTimeout(timeout);
+      throw new GeminiError(message, response.status);
     }
-  }
 
-  throw new Error("Gemini request failed after all retry attempts.");
+    const output = data?.candidates?.[0]?.content?.parts
+      ?.map((part: any) => part.text || "")
+      .join("")
+      .trim();
+
+    if (!output) {
+      const reason = data?.promptFeedback?.blockReason;
+
+      throw new GeminiError(
+        reason
+          ? `Gemini blocked the request: ${reason}`
+          : "Gemini returned an empty response."
+      );
+    }
+
+    return output;
+  } catch (error) {
+    if (error instanceof GeminiError) {
+      throw error;
+    }
+
+    if (
+      error instanceof Error &&
+      error.name === "AbortError"
+    ) {
+      throw new GeminiError(
+        "Gemini request timed out.",
+        408
+      );
+    }
+
+    throw new GeminiError(
+      error instanceof Error
+        ? error.message
+        : "Network error while contacting Gemini."
+    );
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 // --------------------------------------------------
-// Process one AI task
+// Daily execution limit
+// --------------------------------------------------
+
+async function getDailyRunCount(agentId: string) {
+  return prisma.agentRun.count({
+    where: {
+      agentId,
+      createdAt: {
+        gte: getIndiaDayStart(),
+      },
+    },
+  });
+}
+
+// --------------------------------------------------
+// Process one task
 // --------------------------------------------------
 
 async function processTask(taskId: string) {
   const task = await prisma.agentTask.findUnique({
-    where: { id: taskId },
-    include: { agent: true },
+    where: {
+      id: taskId,
+    },
+    include: {
+      agent: true,
+    },
   });
 
   if (!task || !task.agent.enabled) return;
 
-  const now = new Date();
-
-  const utcStart = new Date(
-    Date.UTC(
-      now.getUTCFullYear(),
-      now.getUTCMonth(),
-      now.getUTCDate()
-    )
-  );
-
-  // Enforce the agent's daily execution limit.
-  const runsToday = await prisma.agentRun.count({
-    where: {
-      agentId: task.agentId,
-      createdAt: { gte: utcStart },
-    },
-  });
+  // Check daily limit before claiming the task.
+  const runsToday = await getDailyRunCount(task.agentId);
 
   if (runsToday >= task.agent.dailyLimit) {
-    await logWorkerEvent({
-      eventType: "DAILY_LIMIT_REACHED",
-      message:
-        `${task.agent.name} reached its daily execution limit. ` +
-        "Task remains queued.",
-      level: "WARNING",
-      agentId: task.agentId,
-      taskId: task.id,
-    });
+    await logDailyLimitOnce(
+      task.agentId,
+      task.agent.name,
+      task.agent.dailyLimit
+    );
 
     return;
   }
 
-  // Atomically claim the queued task.
+  // Atomically claim the task.
   const claimed = await prisma.agentTask.updateMany({
     where: {
       id: task.id,
@@ -268,26 +296,29 @@ async function processTask(taskId: string) {
     },
     data: {
       status: "RUNNING",
-      startedAt: now,
+      startedAt: new Date(),
       errorMessage: null,
     },
   });
 
   if (claimed.count === 0) return;
 
+  // Count previous attempts.
   const previousRuns = await prisma.agentRun.count({
     where: {
       taskId: task.id,
     },
   });
 
+  const attempt = previousRuns + 1;
+
   const run = await prisma.agentRun.create({
     data: {
       taskId: task.id,
       agentId: task.agentId,
       status: "RUNNING",
-      attempt: previousRuns + 1,
-      startedAt: now,
+      attempt,
+      startedAt: new Date(),
       input: {
         title: task.title,
         description: task.description,
@@ -298,7 +329,9 @@ async function processTask(taskId: string) {
 
   await logWorkerEvent({
     eventType: "TASK_EXECUTION_STARTED",
-    message: `${task.agent.name} started: ${task.title}`,
+    message:
+      `${task.agent.name} started: ${task.title} ` +
+      `(Attempt ${attempt}/${MAX_RETRIES})`,
     agentId: task.agentId,
     taskId: task.id,
     runId: run.id,
@@ -313,11 +346,11 @@ async function processTask(taskId: string) {
       "",
       "Complete the assigned task accurately and professionally.",
       "Do not invent facts, sources, contact details, prices or results.",
-      "Clearly identify assumptions and information that needs verification.",
-      "Do not send emails, contact people, publish content, spend money,",
-      "modify production systems or perform external actions.",
-      "Only prepare work and recommendations for founder review.",
-      "Return a structured, useful response with clear headings.",
+      "Clearly identify assumptions and information requiring verification.",
+      "Do not send emails, contact people, publish content or spend money.",
+      "Do not modify production systems or perform external actions.",
+      "Prepare work and recommendations for founder review.",
+      "Use clear headings and practical recommendations.",
     ]
       .filter(Boolean)
       .join("\n");
@@ -329,7 +362,9 @@ async function processTask(taskId: string) {
       task.description,
       "",
       "ADDITIONAL INPUT:",
-      task.input ? JSON.stringify(task.input) : "None",
+      task.input
+        ? JSON.stringify(task.input)
+        : "None",
       "",
       "Provide the completed work. Be specific and practical.",
     ].join("\n");
@@ -345,7 +380,6 @@ async function processTask(taskId: string) {
       model: GEMINI_MODEL,
     };
 
-    // Save successful result.
     await prisma.$transaction([
       prisma.agentRun.update({
         where: {
@@ -354,6 +388,7 @@ async function processTask(taskId: string) {
         data: {
           status: "SUCCEEDED",
           output: result as any,
+          errorMessage: null,
           completedAt: new Date(),
         },
       }),
@@ -379,11 +414,34 @@ async function processTask(taskId: string) {
       runId: run.id,
     });
 
-    console.log(`[AI Worker] Completed task ${task.id}`);
+    console.log(
+      `[AI Worker] Completed task ${task.id}`
+    );
   } catch (error) {
-    const message = getErrorMessage(error);
+    const message =
+      error instanceof Error
+        ? error.message
+        : "Unknown AI execution error";
 
-    // Save failed result after all retries are exhausted.
+    const retryable =
+      error instanceof GeminiError &&
+      error.retryable;
+
+    const shouldRetry =
+      retryable && attempt < MAX_RETRIES;
+
+    const retryDelay =
+      RETRY_DELAYS_MS[
+        Math.min(
+          attempt - 1,
+          RETRY_DELAYS_MS.length - 1
+        )
+      ];
+
+    const nextRunAt = new Date(
+      Date.now() + retryDelay
+    );
+
     await prisma.$transaction([
       prisma.agentRun.update({
         where: {
@@ -401,17 +459,24 @@ async function processTask(taskId: string) {
           id: task.id,
         },
         data: {
-          status: "FAILED",
+          status: shouldRetry ? "QUEUED" : "FAILED",
           errorMessage: message.slice(0, 2000),
-          completedAt: new Date(),
+          scheduledAt: shouldRetry ? nextRunAt : null,
+          completedAt: shouldRetry ? null : new Date(),
         },
       }),
     ]);
 
     await logWorkerEvent({
-      eventType: "TASK_EXECUTION_FAILED",
-      message: `${task.agent.name} failed: ${message}`,
-      level: "ERROR",
+      eventType: shouldRetry
+        ? "TASK_RETRY_SCHEDULED"
+        : "TASK_EXECUTION_FAILED",
+      message: shouldRetry
+        ? `${task.agent.name} encountered an error. ` +
+          `Retry ${attempt + 1}/${MAX_RETRIES} scheduled. ` +
+          `Reason: ${message}`
+        : `${task.agent.name} failed: ${message}`,
+      level: shouldRetry ? "WARNING" : "ERROR",
       agentId: task.agentId,
       taskId: task.id,
       runId: run.id,
@@ -429,7 +494,13 @@ async function processTask(taskId: string) {
 // --------------------------------------------------
 
 async function pollQueue() {
-  if (processing || !GEMINI_API_KEY) return;
+  if (
+    processing ||
+    shuttingDown ||
+    !GEMINI_API_KEY
+  ) {
+    return;
+  }
 
   processing = true;
 
@@ -440,8 +511,14 @@ async function pollQueue() {
       where: {
         status: "QUEUED",
         OR: [
-          { scheduledAt: null },
-          { scheduledAt: { lte: now } },
+          {
+            scheduledAt: null,
+          },
+          {
+            scheduledAt: {
+              lte: now,
+            },
+          },
         ],
         agent: {
           enabled: true,
@@ -451,21 +528,41 @@ async function pollQueue() {
         agent: true,
       },
       orderBy: [
-        { priority: "asc" },
-        { createdAt: "asc" },
+        {
+          priority: "asc",
+        },
+        {
+          createdAt: "asc",
+        },
       ],
       take: 10,
     });
 
     for (const task of queuedTasks) {
+      if (shuttingDown) break;
+
       if (!GEMINI_API_KEY) break;
+
+      const runsToday = await getDailyRunCount(
+        task.agentId
+      );
+
+      if (runsToday >= task.agent.dailyLimit) {
+        await logDailyLimitOnce(
+          task.agentId,
+          task.agent.name,
+          task.agent.dailyLimit
+        );
+
+        continue;
+      }
 
       await processTask(task.id);
     }
   } catch (error) {
     console.error(
-      "[AI Worker] Queue error:",
-      getErrorMessage(error)
+      "[AI Worker] Queue polling error:",
+      error
     );
   } finally {
     processing = false;
@@ -485,14 +582,22 @@ export function startAiWorker() {
   }
 
   if (workerTimer) {
-    console.log("[AI Worker] Already running.");
+    console.log(
+      "[AI Worker] Already running."
+    );
     return;
   }
 
+  shuttingDown = false;
+
   console.log("[AI Worker] Starting...");
   console.log(`[AI Worker] Model: ${GEMINI_MODEL}`);
-  console.log(`[AI Worker] Poll interval: ${POLL_INTERVAL_MS}ms`);
-  console.log(`[AI Worker] Maximum retries: ${MAX_RETRIES}`);
+  console.log(
+    `[AI Worker] Poll interval: ${POLL_INTERVAL_MS}ms`
+  );
+  console.log(
+    `[AI Worker] Maximum retries: ${MAX_RETRIES}`
+  );
 
   void pollQueue();
 
@@ -505,10 +610,19 @@ export function startAiWorker() {
 // Stop worker
 // --------------------------------------------------
 
-export function stopAiWorker() {
+export async function stopAiWorker() {
+  shuttingDown = true;
+
   if (workerTimer) {
     clearInterval(workerTimer);
     workerTimer = null;
+  }
+
+  // Allow the currently running task to finish.
+  while (processing) {
+    await new Promise((resolve) =>
+      setTimeout(resolve, 500)
+    );
   }
 
   console.log("[AI Worker] Stopped.");
