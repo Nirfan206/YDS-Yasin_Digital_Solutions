@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import { prisma } from "./db";
 import { asyncHandler } from "./http";
+import { startAiWorker, stopAiWorker } from "./aiWorker";
 
 import { authRouter } from "./auth";
 import { publicRouter } from "./public";
@@ -37,13 +38,15 @@ app.set("trust proxy", 1);
 
 app.use(helmet());
 
-app.use(cors({
-  origin: env.CLIENT_ORIGIN
-    .split(",")
-    .map((origin) => origin.trim())
-    .filter(Boolean),
-  credentials: true,
-}));
+app.use(
+  cors({
+    origin: env.CLIENT_ORIGIN
+      .split(",")
+      .map((origin) => origin.trim())
+      .filter(Boolean),
+    credentials: true,
+  })
+);
 
 app.use(express.json({ limit: "100kb" }));
 
@@ -90,7 +93,7 @@ app.use(
 // Health checks
 // --------------------------------------------------
 
-// Liveness: does not require database connection.
+// Liveness check
 app.get("/api/health", (_req, res) => {
   res.json({
     ok: true,
@@ -98,7 +101,7 @@ app.get("/api/health", (_req, res) => {
   });
 });
 
-// Readiness: verifies database connection.
+// Database readiness check
 app.get(
   "/api/health/db",
   asyncHandler(async (_req, res) => {
@@ -129,8 +132,7 @@ app.use("/api/admin", adminRouter);
 
 // --------------------------------------------------
 // YDS AI Workforce API
-// All routes protected by ADMIN authentication
-// inside aiWorkforceRouter.
+// ADMIN authentication is enforced inside the router.
 // --------------------------------------------------
 
 app.use("/api/ai-workforce", aiWorkforceRouter);
@@ -162,7 +164,7 @@ app.use(
     _next: express.NextFunction
   ) => {
     // Zod validation errors
-    if (err?.name === "ZodError") {
+    if (err instanceof z.ZodError) {
       return res.status(400).json({
         error: "Invalid input",
         issues: err.issues,
@@ -176,29 +178,30 @@ app.use(
       });
     }
 
-    // Prisma known errors
+    // Prisma duplicate record
     if (err?.code === "P2002") {
       return res.status(409).json({
         error: "Already exists (duplicate value)",
       });
     }
 
+    // Prisma foreign key error
     if (err?.code === "P2003") {
       return res.status(400).json({
         error: "Referenced record does not exist",
       });
     }
 
+    // Prisma record not found
     if (err?.code === "P2025") {
       return res.status(404).json({
         error: "Record not found",
       });
     }
 
-    // Unexpected errors
     console.error("YDS API Error:", err);
 
-    res.status(500).json({
+    return res.status(500).json({
       error: "Server error",
     });
   }
@@ -210,19 +213,39 @@ app.use(
 
 const server = app.listen(env.PORT, () => {
   console.log(`YDS API running on port ${env.PORT}`);
+
+  // Start the AI task worker after the API starts.
+  startAiWorker();
 });
 
 // --------------------------------------------------
 // Graceful shutdown
 // --------------------------------------------------
 
+let isShuttingDown = false;
+
 const shutdown = () => {
+  if (isShuttingDown) return;
+
+  isShuttingDown = true;
+
   console.log("Shutting down YDS API...");
 
+  // Stop polling for new AI tasks.
+  stopAiWorker();
+
+  // Close the HTTP server and database connection.
   server.close(() => {
-    prisma.$disconnect().finally(() => {
-      process.exit(0);
-    });
+    prisma
+      .$disconnect()
+      .then(() => {
+        console.log("YDS API shut down successfully.");
+        process.exit(0);
+      })
+      .catch((error) => {
+        console.error("Database disconnect error:", error);
+        process.exit(1);
+      });
   });
 };
 
