@@ -17,6 +17,7 @@ import {
   ShieldCheck,
   Users,
   Youtube,
+  X,
   XCircle,
 } from "lucide-react";
 import { api } from "../api";
@@ -194,26 +195,29 @@ export function AIWorkforce() {
     setError("");
 
     try {
-      // Overview creates any missing default agent records.
       const summary = await api<Overview>(
         "/ai-workforce/overview"
       );
 
-      const [agentResult, taskResult, approvalResult, eventResult] =
-        await Promise.all([
-          api<{ items: Agent[] }>(
-            "/ai-workforce/agents"
-          ),
-          api<{ items: Task[] }>(
-            "/ai-workforce/tasks?take=20"
-          ),
-          api<{ items: Approval[] }>(
-            "/ai-workforce/approvals?status=PENDING"
-          ),
-          api<{ items: EventItem[] }>(
-            "/ai-workforce/events?take=10"
-          ),
-        ]);
+      const [
+        agentResult,
+        taskResult,
+        approvalResult,
+        eventResult,
+      ] = await Promise.all([
+        api<{ items: Agent[] }>(
+          "/ai-workforce/agents"
+        ),
+        api<{ items: Task[] }>(
+          "/ai-workforce/tasks?take=20"
+        ),
+        api<{ items: Approval[] }>(
+          "/ai-workforce/approvals?status=PENDING"
+        ),
+        api<{ items: EventItem[] }>(
+          "/ai-workforce/events?take=10"
+        ),
+      ]);
 
       setOverview(summary);
       setAgents(agentResult.items || []);
@@ -298,7 +302,11 @@ export function AIWorkforce() {
   const createTask = async (event: React.FormEvent) => {
     event.preventDefault();
 
-    if (!taskAgentId || !taskTitle.trim() || !taskDescription.trim()) {
+    if (
+      !taskAgentId ||
+      !taskTitle.trim() ||
+      !taskDescription.trim()
+    ) {
       setError("Please complete all task fields.");
       return;
     }
@@ -324,7 +332,9 @@ export function AIWorkforce() {
       setTaskPriority("3");
       setShowTaskForm(false);
 
-      setNotice("Task created successfully and added to the queue.");
+      setNotice(
+        "Task created successfully and added to the queue."
+      );
 
       await loadData();
     } catch (err) {
@@ -391,7 +401,9 @@ export function AIWorkforce() {
   };
 
   const divisionCount = (division: string) =>
-    agents.filter((agent) => agent.division === division).length;
+    agents.filter(
+      (agent) => agent.division === division
+    ).length;
 
   const metricCards = [
     {
@@ -419,7 +431,10 @@ export function AIWorkforce() {
   return (
     <main
       className="container"
-      style={{ paddingTop: 36, paddingBottom: 60 }}
+      style={{
+        paddingTop: 36,
+        paddingBottom: 60,
+      }}
     >
       {/* Header */}
       <div
@@ -442,7 +457,9 @@ export function AIWorkforce() {
             }}
           >
             <Bot size={30} />
-            <h1 style={{ margin: 0 }}>YDS AI Workforce</h1>
+            <h1 style={{ margin: 0 }}>
+              YDS AI Workforce
+            </h1>
           </div>
 
           <p style={{ opacity: 0.7, margin: 0 }}>
@@ -450,7 +467,13 @@ export function AIWorkforce() {
           </p>
         </div>
 
-        <div style={{ display: "flex", gap: 9, flexWrap: "wrap" }}>
+        <div
+          style={{
+            display: "flex",
+            gap: 9,
+            flexWrap: "wrap",
+          }}
+        >
           <button
             type="button"
             onClick={() => void loadData()}
@@ -459,7 +482,10 @@ export function AIWorkforce() {
           >
             <RefreshCw
               size={14}
-              style={{ verticalAlign: "middle", marginRight: 6 }}
+              style={{
+                verticalAlign: "middle",
+                marginRight: 6,
+              }}
             />
             Refresh
           </button>
@@ -494,7 +520,10 @@ export function AIWorkforce() {
         >
           <XCircle
             size={17}
-            style={{ verticalAlign: "middle", marginRight: 8 }}
+            style={{
+              verticalAlign: "middle",
+              marginRight: 8,
+            }}
           />
           {error}
         </div>
@@ -512,7 +541,10 @@ export function AIWorkforce() {
         >
           <CheckCircle2
             size={17}
-            style={{ verticalAlign: "middle", marginRight: 8 }}
+            style={{
+              verticalAlign: "middle",
+              marginRight: 8,
+            }}
           />
           {notice}
         </div>
@@ -520,10 +552,18 @@ export function AIWorkforce() {
 
       {/* Loading */}
       {loading && (
-        <div style={{ ...cardStyle, marginBottom: 20 }}>
+        <div
+          style={{
+            ...cardStyle,
+            marginBottom: 20,
+          }}
+        >
           <LoaderCircle
             size={20}
-            style={{ verticalAlign: "middle", marginRight: 8 }}
+            style={{
+              verticalAlign: "middle",
+              marginRight: 8,
+            }}
           />
           Loading live workforce data...
         </div>
@@ -533,7 +573,8 @@ export function AIWorkforce() {
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+          gridTemplateColumns:
+            "repeat(auto-fit, minmax(180px, 1fr))",
           gap: 16,
           marginBottom: 32,
         }}
@@ -544,10 +585,23 @@ export function AIWorkforce() {
           return (
             <div key={item.label} style={cardStyle}>
               <Icon size={22} style={{ opacity: 0.75 }} />
-              <h2 style={{ fontSize: 28, margin: "12px 0 4px" }}>
+
+              <h2
+                style={{
+                  fontSize: 28,
+                  margin: "12px 0 4px",
+                }}
+              >
                 {item.value}
               </h2>
-              <p style={{ opacity: 0.7, margin: 0, fontSize: 13 }}>
+
+              <p
+                style={{
+                  opacity: 0.7,
+                  margin: 0,
+                  fontSize: 13,
+                }}
+              >
                 {item.label}
               </p>
             </div>
@@ -563,7 +617,8 @@ export function AIWorkforce() {
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+          gridTemplateColumns:
+            "repeat(auto-fit, minmax(220px, 1fr))",
           gap: 14,
           marginBottom: 34,
         }}
@@ -581,22 +636,37 @@ export function AIWorkforce() {
                   ? "var(--accent, #2563eb)"
                   : "transparent",
               color:
-                activeDivision === division ? "#fff" : "inherit",
+                activeDivision === division
+                  ? "#fff"
+                  : "inherit",
               cursor: "pointer",
             }}
           >
             <BriefcaseBusiness size={22} />
-            <h3 style={{ fontSize: 15, margin: "12px 0 5px" }}>
+
+            <h3
+              style={{
+                fontSize: 15,
+                margin: "12px 0 5px",
+              }}
+            >
               {division}
             </h3>
-            <p style={{ margin: 0, fontSize: 13, opacity: 0.75 }}>
+
+            <p
+              style={{
+                margin: 0,
+                fontSize: 13,
+                opacity: 0.75,
+              }}
+            >
               {divisionCount(division)} AI Agents
             </p>
           </button>
         ))}
       </div>
 
-      {/* Agent directory heading */}
+      {/* Agent directory */}
       <div
         style={{
           display: "flex",
@@ -611,18 +681,31 @@ export function AIWorkforce() {
           <h2 style={{ margin: 0, fontSize: 20 }}>
             AI Agent Directory
           </h2>
+
           <p style={{ opacity: 0.7, fontSize: 13 }}>
             Live agent configuration from the YDS database.
           </p>
         </div>
 
-        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        <div
+          style={{
+            display: "flex",
+            gap: 8,
+            alignItems: "center",
+          }}
+        >
           <Search size={17} />
+
           <input
             value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={(event) =>
+              setSearch(event.target.value)
+            }
             placeholder="Search agents..."
-            style={{ ...inputStyle, width: 190 }}
+            style={{
+              ...inputStyle,
+              width: 190,
+            }}
           />
         </div>
       </div>
@@ -648,7 +731,9 @@ export function AIWorkforce() {
                   ? "var(--accent, #2563eb)"
                   : "transparent",
               color:
-                activeDivision === division ? "#fff" : "inherit",
+                activeDivision === division
+                  ? "#fff"
+                  : "inherit",
             }}
           >
             {division}
@@ -660,7 +745,8 @@ export function AIWorkforce() {
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(245px, 1fr))",
+          gridTemplateColumns:
+            "repeat(auto-fit, minmax(245px, 1fr))",
           gap: 16,
         }}
       >
@@ -706,7 +792,9 @@ export function AIWorkforce() {
                     background: agent.enabled
                       ? "#16a34a22"
                       : "#88888818",
-                    color: agent.enabled ? "#16a34a" : "inherit",
+                    color: agent.enabled
+                      ? "#16a34a"
+                      : "inherit",
                   }}
                 >
                   {agent.enabled ? "Enabled" : "Disabled"}
@@ -714,10 +802,22 @@ export function AIWorkforce() {
               </div>
 
               <div>
-                <h3 style={{ fontSize: 15, margin: "0 0 6px" }}>
+                <h3
+                  style={{
+                    fontSize: 15,
+                    margin: "0 0 6px",
+                  }}
+                >
                   {agent.name}
                 </h3>
-                <p style={{ fontSize: 12, opacity: 0.65, margin: 0 }}>
+
+                <p
+                  style={{
+                    fontSize: 12,
+                    opacity: 0.65,
+                    margin: 0,
+                  }}
+                >
                   {agent.agentKey}
                 </p>
               </div>
@@ -743,13 +843,19 @@ export function AIWorkforce() {
                   gap: 8,
                 }}
               >
-                <span>Tasks: {agent._count?.tasks ?? 0}</span>
-                <span>Daily limit: {agent.dailyLimit}</span>
+                <span>
+                  Tasks: {agent._count?.tasks ?? 0}
+                </span>
+
+                <span>
+                  Daily limit: {agent.dailyLimit}
+                </span>
               </div>
 
               <div
                 style={{
-                  borderTop: "1px solid var(--border, #88888855)",
+                  borderTop:
+                    "1px solid var(--border, #88888855)",
                   paddingTop: 12,
                   display: "flex",
                   alignItems: "center",
@@ -757,7 +863,12 @@ export function AIWorkforce() {
                   gap: 8,
                 }}
               >
-                <span style={{ fontSize: 11, opacity: 0.7 }}>
+                <span
+                  style={{
+                    fontSize: 11,
+                    opacity: 0.7,
+                  }}
+                >
                   {agent.division}
                 </span>
 
@@ -770,7 +881,9 @@ export function AIWorkforce() {
                     background: agent.enabled
                       ? "#dc262622"
                       : "#16a34a22",
-                    color: agent.enabled ? "#ef4444" : "#16a34a",
+                    color: agent.enabled
+                      ? "#ef4444"
+                      : "#16a34a",
                   }}
                 >
                   {savingAgent === agent.id
@@ -786,7 +899,13 @@ export function AIWorkforce() {
       </div>
 
       {filteredAgents.length === 0 && !loading && (
-        <p style={{ textAlign: "center", padding: 30, opacity: 0.7 }}>
+        <p
+          style={{
+            textAlign: "center",
+            padding: 30,
+            opacity: 0.7,
+          }}
+        >
           No agents found.
         </p>
       )}
@@ -807,6 +926,7 @@ export function AIWorkforce() {
             <h2 style={{ margin: 0, fontSize: 20 }}>
               Task Management
             </h2>
+
             <p style={{ opacity: 0.7, fontSize: 13 }}>
               Assign tasks to enabled agents.
             </p>
@@ -814,7 +934,9 @@ export function AIWorkforce() {
 
           <button
             type="button"
-            onClick={() => setShowTaskForm((value) => !value)}
+            onClick={() =>
+              setShowTaskForm((value) => !value)
+            }
             style={{
               ...buttonStyle,
               background: "var(--accent, #2563eb)",
@@ -839,17 +961,29 @@ export function AIWorkforce() {
           >
             <label style={{ fontSize: 13 }}>
               Assign agent
+
               <select
                 required
                 value={taskAgentId}
-                onChange={(event) => setTaskAgentId(event.target.value)}
-                style={{ ...inputStyle, marginTop: 7 }}
+                onChange={(event) =>
+                  setTaskAgentId(event.target.value)
+                }
+                style={{
+                  ...inputStyle,
+                  marginTop: 7,
+                }}
               >
-                <option value="">Select enabled agent</option>
+                <option value="">
+                  Select enabled agent
+                </option>
+
                 {agents
                   .filter((agent) => agent.enabled)
                   .map((agent) => (
-                    <option key={agent.id} value={agent.id}>
+                    <option
+                      key={agent.id}
+                      value={agent.id}
+                    >
                       {agent.name}
                     </option>
                   ))}
@@ -858,19 +992,26 @@ export function AIWorkforce() {
 
             <label style={{ fontSize: 13 }}>
               Task title
+
               <input
                 required
                 minLength={3}
                 maxLength={200}
                 value={taskTitle}
-                onChange={(event) => setTaskTitle(event.target.value)}
+                onChange={(event) =>
+                  setTaskTitle(event.target.value)
+                }
                 placeholder="Example: Research 10 potential website clients"
-                style={{ ...inputStyle, marginTop: 7 }}
+                style={{
+                  ...inputStyle,
+                  marginTop: 7,
+                }}
               />
             </label>
 
             <label style={{ fontSize: 13 }}>
               Task description
+
               <textarea
                 required
                 minLength={3}
@@ -881,16 +1022,26 @@ export function AIWorkforce() {
                 }
                 placeholder="Describe what the agent should work on..."
                 rows={4}
-                style={{ ...inputStyle, marginTop: 7, resize: "vertical" }}
+                style={{
+                  ...inputStyle,
+                  marginTop: 7,
+                  resize: "vertical",
+                }}
               />
             </label>
 
             <label style={{ fontSize: 13 }}>
               Priority
+
               <select
                 value={taskPriority}
-                onChange={(event) => setTaskPriority(event.target.value)}
-                style={{ ...inputStyle, marginTop: 7 }}
+                onChange={(event) =>
+                  setTaskPriority(event.target.value)
+                }
+                style={{
+                  ...inputStyle,
+                  marginTop: 7,
+                }}
               >
                 <option value="1">1 - Highest</option>
                 <option value="2">2 - High</option>
@@ -910,11 +1061,19 @@ export function AIWorkforce() {
                 justifySelf: "start",
               }}
             >
-              {creatingTask ? "Creating..." : "Add task to queue"}
+              {creatingTask
+                ? "Creating..."
+                : "Add task to queue"}
             </button>
 
             {agents.every((agent) => !agent.enabled) && (
-              <p style={{ color: "#d97706", fontSize: 12, margin: 0 }}>
+              <p
+                style={{
+                  color: "#d97706",
+                  fontSize: 12,
+                  margin: 0,
+                }}
+              >
                 Enable an agent before creating a task.
               </p>
             )}
@@ -934,29 +1093,58 @@ export function AIWorkforce() {
                 gap: 12,
               }}
             >
-              <div style={{ flex: 1, minWidth: 180 }}>
+              <div
+                style={{
+                  flex: 1,
+                  minWidth: 180,
+                }}
+              >
                 <strong style={{ fontSize: 14 }}>
                   {task.title}
                 </strong>
-                <p style={{ fontSize: 12, opacity: 0.7, margin: "5px 0" }}>
-                  {task.agent?.name || "Agent"} · Priority {task.priority}
+
+                <p
+                  style={{
+                    fontSize: 12,
+                    opacity: 0.7,
+                    margin: "5px 0",
+                  }}
+                >
+                  {task.agent?.name || "Agent"} · Priority{" "}
+                  {task.priority}
                 </p>
-                <p style={{ fontSize: 11, opacity: 0.6, margin: 0 }}>
+
+                <p
+                  style={{
+                    fontSize: 11,
+                    opacity: 0.6,
+                    margin: 0,
+                  }}
+                >
                   Created {formatDate(task.createdAt)}
                 </p>
               </div>
 
-              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 10,
+                }}
+              >
                 <span
                   style={{
                     fontSize: 11,
                     color: statusColor(task.status),
                   }}
                 >
-                  {task.status.replaceAll("_", " ")}
+                  {task.status.replace(/_/g, " ")}
                 </span>
 
-                {["QUEUED", "WAITING_APPROVAL"].includes(task.status) && (
+                {[
+                  "QUEUED",
+                  "WAITING_APPROVAL",
+                ].includes(task.status) && (
                   <button
                     type="button"
                     onClick={() => void cancelTask(task.id)}
@@ -977,9 +1165,11 @@ export function AIWorkforce() {
         </div>
       </section>
 
-      {/* Approvals */}
+      {/* Approval centre */}
       <section style={{ marginTop: 38 }}>
-        <h2 style={{ fontSize: 20 }}>Approval Centre</h2>
+        <h2 style={{ fontSize: 20 }}>
+          Approval Centre
+        </h2>
 
         <div style={{ display: "grid", gap: 12 }}>
           {approvals.map((approval) => (
@@ -998,7 +1188,14 @@ export function AIWorkforce() {
                 <strong style={{ fontSize: 14 }}>
                   {approval.task?.title || "Approval request"}
                 </strong>
-                <p style={{ fontSize: 12, opacity: 0.7, margin: "5px 0" }}>
+
+                <p
+                  style={{
+                    fontSize: 12,
+                    opacity: 0.7,
+                    margin: "5px 0",
+                  }}
+                >
                   {approval.task?.agent?.name || "Agent"} ·{" "}
                   {formatDate(approval.requestedAt)}
                 </p>
@@ -1008,7 +1205,10 @@ export function AIWorkforce() {
                 <button
                   type="button"
                   onClick={() =>
-                    void reviewApproval(approval.id, "APPROVED")
+                    void reviewApproval(
+                      approval.id,
+                      "APPROVED"
+                    )
                   }
                   style={{
                     ...buttonStyle,
@@ -1021,7 +1221,10 @@ export function AIWorkforce() {
                 <button
                   type="button"
                   onClick={() =>
-                    void reviewApproval(approval.id, "REJECTED")
+                    void reviewApproval(
+                      approval.id,
+                      "REJECTED"
+                    )
                   }
                   style={{
                     ...buttonStyle,
@@ -1042,9 +1245,11 @@ export function AIWorkforce() {
         </div>
       </section>
 
-      {/* Activity */}
+      {/* Recent activity */}
       <section style={{ marginTop: 38 }}>
-        <h2 style={{ fontSize: 20 }}>Recent Activity</h2>
+        <h2 style={{ fontSize: 20 }}>
+          Recent Activity
+        </h2>
 
         <div style={{ display: "grid", gap: 10 }}>
           {events.map((event) => (
@@ -1057,19 +1262,38 @@ export function AIWorkforce() {
                 gap: 12,
               }}
             >
-              <Activity size={18} style={{ opacity: 0.7 }} />
+              <Activity
+                size={18}
+                style={{ opacity: 0.7 }}
+              />
+
               <div style={{ flex: 1 }}>
                 <strong style={{ fontSize: 13 }}>
-                  {event.eventType.replaceAll("_", " ")}
+                  {event.eventType.replace(/_/g, " ")}
                 </strong>
-                <p style={{ fontSize: 12, opacity: 0.7, margin: "4px 0" }}>
+
+                <p
+                  style={{
+                    fontSize: 12,
+                    opacity: 0.7,
+                    margin: "4px 0",
+                  }}
+                >
                   {event.message}
                 </p>
-                <p style={{ fontSize: 11, opacity: 0.6, margin: 0 }}>
+
+                <p
+                  style={{
+                    fontSize: 11,
+                    opacity: 0.6,
+                    margin: 0,
+                  }}
+                >
                   {event.agent?.name || "Workforce"} ·{" "}
                   {formatDate(event.createdAt)}
                 </p>
               </div>
+
               <span
                 style={{
                   color: statusColor(event.level),
@@ -1100,14 +1324,22 @@ export function AIWorkforce() {
         }}
       >
         <Clock size={21} />
+
         <div>
           <strong style={{ fontSize: 14 }}>
             Workforce execution status
           </strong>
-          <p style={{ fontSize: 12, opacity: 0.7, margin: "4px 0 0" }}>
-            Agent configuration and task records are connected to the
-            backend. Actual AI task execution requires the execution
-            engine to be configured separately.
+
+          <p
+            style={{
+              fontSize: 12,
+              opacity: 0.7,
+              margin: "4px 0 0",
+            }}
+          >
+            Agent configuration and task records are connected
+            to the backend. Actual AI task execution requires
+            the execution engine to be configured separately.
           </p>
         </div>
       </div>
