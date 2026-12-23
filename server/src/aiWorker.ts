@@ -14,6 +14,7 @@ const GEMINI_MODEL = (
 const POLL_INTERVAL_MS = 15000;
 const MAX_OUTPUT_TOKENS = 4096;
 const REQUEST_TIMEOUT_MS = 90000;
+const MAX_RETRIES = 4;
 
 let workerTimer: ReturnType<typeof setInterval> | null = null;
 let processing = false;
@@ -23,6 +24,20 @@ type JsonResult = {
   provider: string;
   model: string;
 };
+
+// --------------------------------------------------
+// Utility
+// --------------------------------------------------
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function getErrorMessage(error: unknown): string {
+  return error instanceof Error
+    ? error.message
+    : "Unknown AI execution error";
+}
 
 // --------------------------------------------------
 // Worker event logging
@@ -36,20 +51,27 @@ async function logWorkerEvent(data: {
   taskId?: string;
   runId?: string;
 }) {
-  await prisma.agentEvent.create({
-    data: {
-      eventType: data.eventType,
-      message: data.message,
-      level: data.level || "INFO",
-      agentId: data.agentId,
-      taskId: data.taskId,
-      runId: data.runId,
-    },
-  });
+  try {
+    await prisma.agentEvent.create({
+      data: {
+        eventType: data.eventType,
+        message: data.message,
+        level: data.level || "INFO",
+        agentId: data.agentId,
+        taskId: data.taskId,
+        runId: data.runId,
+      },
+    });
+  } catch (error) {
+    console.error(
+      "[AI Worker] Event logging failed:",
+      getErrorMessage(error)
+    );
+  }
 }
 
 // --------------------------------------------------
-// Gemini API
+// Gemini API with automatic retries
 // --------------------------------------------------
 
 async function callGemini(
@@ -61,77 +83,134 @@ async function callGemini(
   }
 
   const endpoint =
-    `https://generativelanguage.googleapis.com/v1beta/models/` +
+    "https://generativelanguage.googleapis.com/v1beta/models/" +
     `${encodeURIComponent(GEMINI_MODEL)}:generateContent`;
 
-  const controller = new AbortController();
+  const retryableStatuses = [429, 500, 502, 503, 504];
 
-  const timeout = setTimeout(() => {
-    controller.abort();
-  }, REQUEST_TIMEOUT_MS);
+  for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+    const controller = new AbortController();
 
-  try {
-    const response = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": GEMINI_API_KEY,
-      },
-      signal: controller.signal,
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [{ text: systemInstruction }],
+    const timeout = setTimeout(() => {
+      controller.abort();
+    }, REQUEST_TIMEOUT_MS);
+
+    try {
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": GEMINI_API_KEY,
         },
-        contents: [
-          {
-            role: "user",
-            parts: [{ text: userPrompt }],
+        signal: controller.signal,
+        body: JSON.stringify({
+          systemInstruction: {
+            parts: [{ text: systemInstruction }],
           },
-        ],
-        generationConfig: {
-          temperature: 0.4,
-          maxOutputTokens: MAX_OUTPUT_TOKENS,
-        },
-      }),
-    });
+          contents: [
+            {
+              role: "user",
+              parts: [{ text: userPrompt }],
+            },
+          ],
+          generationConfig: {
+            temperature: 0.4,
+            maxOutputTokens: MAX_OUTPUT_TOKENS,
+          },
+        }),
+      });
 
-    const data: any = await response.json().catch(() => ({}));
+      const data: any = await response.json().catch(() => ({}));
 
-    if (!response.ok) {
-      const apiMessage =
-        data?.error?.message ||
-        `Gemini request failed with HTTP ${response.status}.`;
+      if (!response.ok) {
+        const apiMessage =
+          data?.error?.message ||
+          `Gemini request failed with HTTP ${response.status}.`;
 
-      throw new Error(
-        `Gemini API error (${response.status}): ${apiMessage}`
-      );
+        const errorMessage =
+          `Gemini API error (${response.status}): ${apiMessage}`;
+
+        if (
+          !retryableStatuses.includes(response.status) ||
+          attempt === MAX_RETRIES
+        ) {
+          throw new Error(errorMessage);
+        }
+
+        const retryAfterHeader = response.headers.get("retry-after");
+        const retryAfterSeconds = retryAfterHeader
+          ? Number(retryAfterHeader)
+          : NaN;
+
+        const delay = Number.isFinite(retryAfterSeconds) &&
+          retryAfterSeconds > 0
+          ? Math.min(retryAfterSeconds * 1000, 60000)
+          : Math.min(2000 * Math.pow(2, attempt - 1), 30000);
+
+        console.warn(
+          `[AI Worker] Gemini HTTP ${response.status}. ` +
+          `Retry ${attempt}/${MAX_RETRIES - 1} ` +
+          `in ${delay}ms.`
+        );
+
+        await sleep(delay);
+        continue;
+      }
+
+      const text = data?.candidates?.[0]?.content?.parts
+        ?.map((part: any) => part.text || "")
+        .join("")
+        .trim();
+
+      if (!text) {
+        const blockReason = data?.promptFeedback?.blockReason;
+
+        throw new Error(
+          blockReason
+            ? `Gemini blocked the request: ${blockReason}`
+            : "Gemini returned an empty response."
+        );
+      }
+
+      return text;
+    } catch (error) {
+      const isTimeout =
+        error instanceof Error && error.name === "AbortError";
+
+      const isNetworkError =
+        error instanceof TypeError;
+
+      if (
+        (isTimeout || isNetworkError) &&
+        attempt < MAX_RETRIES
+      ) {
+        const delay = Math.min(
+          2000 * Math.pow(2, attempt - 1),
+          30000
+        );
+
+        console.warn(
+          `[AI Worker] ${isTimeout ? "Request timeout" : "Network error"}. ` +
+          `Retry ${attempt}/${MAX_RETRIES - 1} in ${delay}ms.`
+        );
+
+        await sleep(delay);
+        continue;
+      }
+
+      if (isTimeout) {
+        throw new Error(
+          `Gemini request timed out after ${REQUEST_TIMEOUT_MS / 1000} seconds.`
+        );
+      }
+
+      throw error;
+    } finally {
+      clearTimeout(timeout);
     }
-
-    const text = data?.candidates?.[0]?.content?.parts
-      ?.map((part: any) => part.text || "")
-      .join("")
-      .trim();
-
-    if (!text) {
-      const blockReason = data?.promptFeedback?.blockReason;
-
-      throw new Error(
-        blockReason
-          ? `Gemini blocked the request: ${blockReason}`
-          : "Gemini returned an empty response."
-      );
-    }
-
-    return text;
-  } catch (error) {
-    if (error instanceof Error && error.name === "AbortError") {
-      throw new Error("Gemini request timed out after 90 seconds.");
-    }
-
-    throw error;
-  } finally {
-    clearTimeout(timeout);
   }
+
+  throw new Error("Gemini request failed after all retry attempts.");
 }
 
 // --------------------------------------------------
@@ -144,9 +223,7 @@ async function processTask(taskId: string) {
     include: { agent: true },
   });
 
-  if (!task) return;
-
-  if (!task.agent.enabled) return;
+  if (!task || !task.agent.enabled) return;
 
   const now = new Date();
 
@@ -158,13 +235,11 @@ async function processTask(taskId: string) {
     )
   );
 
-  // Daily execution limit
+  // Enforce the agent's daily execution limit.
   const runsToday = await prisma.agentRun.count({
     where: {
       agentId: task.agentId,
-      createdAt: {
-        gte: utcStart,
-      },
+      createdAt: { gte: utcStart },
     },
   });
 
@@ -182,7 +257,7 @@ async function processTask(taskId: string) {
     return;
   }
 
-  // Atomically claim the queued task
+  // Atomically claim the queued task.
   const claimed = await prisma.agentTask.updateMany({
     where: {
       id: task.id,
@@ -270,7 +345,7 @@ async function processTask(taskId: string) {
       model: GEMINI_MODEL,
     };
 
-    // Save successful result
+    // Save successful result.
     await prisma.$transaction([
       prisma.agentRun.update({
         where: {
@@ -306,12 +381,9 @@ async function processTask(taskId: string) {
 
     console.log(`[AI Worker] Completed task ${task.id}`);
   } catch (error) {
-    const message =
-      error instanceof Error
-        ? error.message
-        : "Unknown AI execution error";
+    const message = getErrorMessage(error);
 
-    // Save failed result
+    // Save failed result after all retries are exhausted.
     await prisma.$transaction([
       prisma.agentRun.update({
         where: {
@@ -391,7 +463,10 @@ async function pollQueue() {
       await processTask(task.id);
     }
   } catch (error) {
-    console.error("[AI Worker] Queue error:", error);
+    console.error(
+      "[AI Worker] Queue error:",
+      getErrorMessage(error)
+    );
   } finally {
     processing = false;
   }
@@ -417,6 +492,7 @@ export function startAiWorker() {
   console.log("[AI Worker] Starting...");
   console.log(`[AI Worker] Model: ${GEMINI_MODEL}`);
   console.log(`[AI Worker] Poll interval: ${POLL_INTERVAL_MS}ms`);
+  console.log(`[AI Worker] Maximum retries: ${MAX_RETRIES}`);
 
   void pollQueue();
 
