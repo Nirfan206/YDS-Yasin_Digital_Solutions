@@ -1,12 +1,19 @@
 
 import { prisma } from "./db";
 
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
-const GEMINI_MODEL =
-  process.env.GEMINI_MODEL || "gemini-2.5-flash";
+// --------------------------------------------------
+// Gemini configuration
+// --------------------------------------------------
+
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY?.trim();
+
+const GEMINI_MODEL = (
+  process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite"
+).replace(/^models\//, "");
 
 const POLL_INTERVAL_MS = 15000;
 const MAX_OUTPUT_TOKENS = 4096;
+const REQUEST_TIMEOUT_MS = 90000;
 
 let workerTimer: ReturnType<typeof setInterval> | null = null;
 let processing = false;
@@ -16,6 +23,10 @@ type JsonResult = {
   provider: string;
   model: string;
 };
+
+// --------------------------------------------------
+// Worker event logging
+// --------------------------------------------------
 
 async function logWorkerEvent(data: {
   eventType: string;
@@ -37,12 +48,16 @@ async function logWorkerEvent(data: {
   });
 }
 
+// --------------------------------------------------
+// Gemini API
+// --------------------------------------------------
+
 async function callGemini(
   systemInstruction: string,
   userPrompt: string
 ): Promise<string> {
   if (!GEMINI_API_KEY) {
-    throw new Error("GEMINI_API_KEY is not configured.");
+    throw new Error("GEMINI_API_KEY is not configured in Render.");
   }
 
   const endpoint =
@@ -50,7 +65,10 @@ async function callGemini(
     `${encodeURIComponent(GEMINI_MODEL)}:generateContent`;
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 90000);
+
+  const timeout = setTimeout(() => {
+    controller.abort();
+  }, REQUEST_TIMEOUT_MS);
 
   try {
     const response = await fetch(endpoint, {
@@ -80,11 +98,13 @@ async function callGemini(
     const data: any = await response.json().catch(() => ({}));
 
     if (!response.ok) {
-      const message =
+      const apiMessage =
         data?.error?.message ||
-        `Gemini request failed (${response.status})`;
+        `Gemini request failed with HTTP ${response.status}.`;
 
-      throw new Error(message);
+      throw new Error(
+        `Gemini API error (${response.status}): ${apiMessage}`
+      );
     }
 
     const text = data?.candidates?.[0]?.content?.parts
@@ -93,18 +113,30 @@ async function callGemini(
       .trim();
 
     if (!text) {
+      const blockReason = data?.promptFeedback?.blockReason;
+
       throw new Error(
-        data?.promptFeedback?.blockReason
-          ? `Gemini blocked the request: ${data.promptFeedback.blockReason}`
+        blockReason
+          ? `Gemini blocked the request: ${blockReason}`
           : "Gemini returned an empty response."
       );
     }
 
     return text;
+  } catch (error) {
+    if (error instanceof Error && error.name === "AbortError") {
+      throw new Error("Gemini request timed out after 90 seconds.");
+    }
+
+    throw error;
   } finally {
     clearTimeout(timeout);
   }
 }
+
+// --------------------------------------------------
+// Process one AI task
+// --------------------------------------------------
 
 async function processTask(taskId: string) {
   const task = await prisma.agentTask.findUnique({
@@ -113,6 +145,8 @@ async function processTask(taskId: string) {
   });
 
   if (!task) return;
+
+  if (!task.agent.enabled) return;
 
   const now = new Date();
 
@@ -124,11 +158,13 @@ async function processTask(taskId: string) {
     )
   );
 
-  // Enforce the agent's daily execution limit.
+  // Daily execution limit
   const runsToday = await prisma.agentRun.count({
     where: {
       agentId: task.agentId,
-      createdAt: { gte: utcStart },
+      createdAt: {
+        gte: utcStart,
+      },
     },
   });
 
@@ -137,7 +173,7 @@ async function processTask(taskId: string) {
       eventType: "DAILY_LIMIT_REACHED",
       message:
         `${task.agent.name} reached its daily execution limit. ` +
-        `Task remains queued.`,
+        "Task remains queued.",
       level: "WARNING",
       agentId: task.agentId,
       taskId: task.id,
@@ -146,12 +182,14 @@ async function processTask(taskId: string) {
     return;
   }
 
-  // Atomically claim the task so another worker cannot claim it.
+  // Atomically claim the queued task
   const claimed = await prisma.agentTask.updateMany({
     where: {
       id: task.id,
       status: "QUEUED",
-      agent: { enabled: true },
+      agent: {
+        enabled: true,
+      },
     },
     data: {
       status: "RUNNING",
@@ -163,7 +201,9 @@ async function processTask(taskId: string) {
   if (claimed.count === 0) return;
 
   const previousRuns = await prisma.agentRun.count({
-    where: { taskId: task.id },
+    where: {
+      taskId: task.id,
+    },
   });
 
   const run = await prisma.agentRun.create({
@@ -203,7 +243,9 @@ async function processTask(taskId: string) {
       "modify production systems or perform external actions.",
       "Only prepare work and recommendations for founder review.",
       "Return a structured, useful response with clear headings.",
-    ].filter(Boolean).join("\n");
+    ]
+      .filter(Boolean)
+      .join("\n");
 
     const userPrompt = [
       `TASK: ${task.title}`,
@@ -228,17 +270,23 @@ async function processTask(taskId: string) {
       model: GEMINI_MODEL,
     };
 
+    // Save successful result
     await prisma.$transaction([
       prisma.agentRun.update({
-        where: { id: run.id },
+        where: {
+          id: run.id,
+        },
         data: {
           status: "SUCCEEDED",
           output: result as any,
           completedAt: new Date(),
         },
       }),
+
       prisma.agentTask.update({
-        where: { id: task.id },
+        where: {
+          id: task.id,
+        },
         data: {
           status: "SUCCEEDED",
           result: result as any,
@@ -263,17 +311,23 @@ async function processTask(taskId: string) {
         ? error.message
         : "Unknown AI execution error";
 
+    // Save failed result
     await prisma.$transaction([
       prisma.agentRun.update({
-        where: { id: run.id },
+        where: {
+          id: run.id,
+        },
         data: {
           status: "FAILED",
           errorMessage: message.slice(0, 2000),
           completedAt: new Date(),
         },
       }),
+
       prisma.agentTask.update({
-        where: { id: task.id },
+        where: {
+          id: task.id,
+        },
         data: {
           status: "FAILED",
           errorMessage: message.slice(0, 2000),
@@ -291,9 +345,16 @@ async function processTask(taskId: string) {
       runId: run.id,
     });
 
-    console.error(`[AI Worker] Task ${task.id} failed:`, message);
+    console.error(
+      `[AI Worker] Task ${task.id} failed:`,
+      message
+    );
   }
 }
+
+// --------------------------------------------------
+// Queue polling
+// --------------------------------------------------
 
 async function pollQueue() {
   if (processing || !GEMINI_API_KEY) return;
@@ -336,6 +397,10 @@ async function pollQueue() {
   }
 }
 
+// --------------------------------------------------
+// Start worker
+// --------------------------------------------------
+
 export function startAiWorker() {
   if (!GEMINI_API_KEY) {
     console.warn(
@@ -349,9 +414,9 @@ export function startAiWorker() {
     return;
   }
 
-  console.log(
-    `[AI Worker] Started. Model: ${GEMINI_MODEL}`
-  );
+  console.log("[AI Worker] Starting...");
+  console.log(`[AI Worker] Model: ${GEMINI_MODEL}`);
+  console.log(`[AI Worker] Poll interval: ${POLL_INTERVAL_MS}ms`);
 
   void pollQueue();
 
@@ -360,9 +425,15 @@ export function startAiWorker() {
   }, POLL_INTERVAL_MS);
 }
 
+// --------------------------------------------------
+// Stop worker
+// --------------------------------------------------
+
 export function stopAiWorker() {
   if (workerTimer) {
     clearInterval(workerTimer);
     workerTimer = null;
   }
+
+  console.log("[AI Worker] Stopped.");
 }
