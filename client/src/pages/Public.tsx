@@ -109,24 +109,158 @@ export const About = () => (
   </Page>
 );
 
+
 export function Company() {
   const s = useLoad(() => api<Record<string, any>>("/settings"));
   const v = (k: string, d: string) => s.data?.[k] ?? d;
+
   return (
     <Page title="Our Company">
-      <div className="card"><table><tbody>
-        <tr><th>Name</th><td>{v("company.name", "Yasin Digital Solutions")}</td></tr>
-        <tr><th>Established</th><td>{fmtDate(v("company.established", "2025-09-24"))}</td></tr>
-        <tr><th>Location</th><td>{v("company.location", "Guntur, Andhra Pradesh, India")}</td></tr>
-        <tr><th>Classification</th><td>{v("company.classification", "Micro Enterprise (Services)")}</td></tr>
-        <tr><th>Udyam Registration</th><td>{v("company.udyam", "UDYAM-AP-04-0114430")}</td></tr>
-        <tr><th>Website</th><td>{v("company.website", "yasindigitalsolutions.com")}</td></tr>
-      </tbody></table></div>
-      <h2>Timeline</h2>
-      <div className="timeline"><div className="t"><b>2025</b><br />Establishment of Yasin Digital Solutions.</div></div>
+
+      <h2>Founder Information</h2>
+      <div className="card">
+        <table>
+          <tbody>
+            <tr>
+              <th>Full Name</th>
+              <td>{v("company.proprietor", "Nanasana Irfan")}</td>
+            </tr>
+            <tr>
+              <th>Designation</th>
+              <td>Founder & Proprietor</td>
+            </tr>
+            <tr>
+              <th>Ownership</th>
+              <td>Sole Proprietorship</td>
+            </tr>
+            <tr>
+              <th>Business Name</th>
+              <td>Yasin Digital Solutions (YDS)</td>
+            </tr>
+            <tr>
+              <th>Country</th>
+              <td>India</td>
+            </tr>
+            <tr>
+              <th>State</th>
+              <td>Andhra Pradesh</td>
+            </tr>
+            <tr>
+              <th>District</th>
+              <td>Guntur</td>
+            </tr>
+            <tr>
+              <th>Mandal</th>
+              <td>Kakumanu</td>
+            </tr>
+            <tr>
+              <th>Village</th>
+              <td>Kommuru</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2>Official Business Registration</h2>
+      <div className="card">
+        <table>
+          <tbody>
+            <tr>
+              <th>Trade Name</th>
+              <td>{v("company.name", "Yasin Digital Solutions")}</td>
+            </tr>
+            <tr>
+              <th>Legal Structure</th>
+              <td>Sole Proprietorship</td>
+            </tr>
+            <tr>
+              <th>Proprietor</th>
+              <td>Nanasana Irfan</td>
+            </tr>
+            <tr>
+              <th>Udyam Registration</th>
+              <td>UDYAM-AP-04-0114430</td>
+            </tr>
+            <tr>
+              <th>Enterprise Category</th>
+              <td>Micro Enterprise</td>
+            </tr>
+            <tr>
+              <th>Business Sector</th>
+              <td>Services</td>
+            </tr>
+            <tr>
+              <th>Registration Date</th>
+              <td>{fmtDate(v("company.registrationDate", "2025-12-12"))}</td>
+            </tr>
+            <tr>
+              <th>Business Location</th>
+              <td>Kommuru, Guntur, Andhra Pradesh, India</td>
+            </tr>
+            <tr>
+              <th>Website</th>
+              <td>
+                <a href="https://yasindigitalsolutions.com"
+                   target="_blank"
+                   rel="noreferrer">
+                  yasindigitalsolutions.com
+                </a>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2>Our Business Activities</h2>
+      <div className="card">
+        <ul>
+          <li>Website Development</li>
+          <li>Software Development</li>
+          <li>AI & Machine Learning Solutions</li>
+          <li>Android Application Development</li>
+          <li>Web Application Development</li>
+          <li>Digital Marketing</li>
+          <li>IT Consulting and Support</li>
+          <li>Cloud and Hosting Services</li>
+          <li>Business Automation</li>
+          <li>AI Agent Development</li>
+          <li>Technology Training and Internships</li>
+        </ul>
+      </div>
+
+      <h2>Our Mission</h2>
+      <p>
+        To develop innovative technology solutions, empower
+        businesses through digital transformation, and provide
+        students with practical learning and real-world project
+        opportunities.
+      </p>
+
+      <h2>Company Timeline</h2>
+      <div className="timeline">
+        <div className="t">
+          <b>12 December 2025</b>
+          <br />
+          Udyam registration of Yasin Digital Solutions.
+        </div>
+        <div className="t">
+          <b>2026</b>
+          <br />
+          Development of software, AI/ML solutions,
+          digital services and internship initiatives.
+        </div>
+        <div className="t">
+          <b>Future Expansion</b>
+          <br />
+          Development of AI-powered products,
+          automation platforms and digital technologies.
+        </div>
+      </div>
+
     </Page>
   );
 }
+
 
 export function Services() {
   const { data, loading, error } = useLoad(() => api<any[]>("/services"));
