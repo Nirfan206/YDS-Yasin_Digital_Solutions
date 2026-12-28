@@ -23,7 +23,7 @@ export type CertData = {
 };
 
 // ======================================================
-// 2. COMPANY CONFIGURATION
+// 2. YDS COMPANY DETAILS
 // ======================================================
 
 const COMPANY_NAME = "Yasin Digital Solutions";
@@ -50,9 +50,18 @@ const GREY = "#5a6b88";
 const INK = "#1d3f9e";
 
 // ======================================================
-// 4. SIGNATURE IMAGE PATH
+// 4. ASSET PATHS
 // ======================================================
 
+// Expected location: server/assets/yds-logo.png
+const LOGO_PATH = path.join(
+  __dirname,
+  "..",
+  "assets",
+  "yds-logo.png"
+);
+
+// Expected location: server/assets/director-signature.png
 const SIGNATURE_PATH = path.join(
   __dirname,
   "..",
@@ -61,7 +70,7 @@ const SIGNATURE_PATH = path.join(
 );
 
 // ======================================================
-// 5. HELPER FUNCTIONS
+// 5. COMMON HELPER FUNCTIONS
 // ======================================================
 
 function safe(value: string): string {
@@ -78,7 +87,7 @@ function isValidDate(date: Date): boolean {
   );
 }
 
-function formatDate(date: Date): string {
+function fmt(date: Date): string {
   if (!isValidDate(date)) {
     throw new Error("Invalid certificate date.");
   }
@@ -91,6 +100,10 @@ function formatDate(date: Date): string {
   });
 }
 
+// ======================================================
+// 6. TRAINING MODE
+// ======================================================
+
 function modeText(mode: string): string {
   const normalized = String(mode ?? "")
     .trim()
@@ -102,27 +115,227 @@ function modeText(mode: string): string {
     PROJECT_BASED: "Project-based",
   };
 
-  return modes[normalized] || normalized || "Training";
+  const result = modes[normalized];
+
+  if (!result) {
+    throw new Error("Invalid internship training mode.");
+  }
+
+  return result;
 }
 
 // ======================================================
-// 6. CERTIFICATE ISSUE DATE VALIDATION
+// 7. DYNAMIC INTERNSHIP DURATION
+// ======================================================
+
+function durationText(months: number): string {
+  if (![1, 3, 6].includes(months)) {
+    throw new Error(
+      "Internship duration must be 1, 3 or 6 months."
+    );
+  }
+
+  return `${months}-Month`;
+}
+
+// ======================================================
+// 8. DYNAMIC DOMAIN DESCRIPTION
+// ======================================================
+
+function getDomainDescription(program: string): string {
+  const domain = safe(program).toLowerCase();
+
+  const descriptions: Record<string, string> = {
+    "full stack developer":
+      "contributing to live client full-stack web application development",
+
+    "full stack development":
+      "contributing to live client full-stack web application development",
+
+    "web development":
+      "contributing to live client web application development",
+
+    "frontend development":
+      "developing responsive and user-friendly web interfaces",
+
+    "backend development":
+      "developing backend services, APIs and database-driven applications",
+
+    "artificial intelligence":
+      "developing practical artificial intelligence solutions",
+
+    "ai/ml":
+      "developing artificial intelligence and machine learning solutions",
+
+    "aiml":
+      "developing artificial intelligence and machine learning solutions",
+
+    "machine learning":
+      "building and evaluating machine learning models",
+
+    "data science":
+      "performing data analysis, processing and predictive modelling",
+
+    "data analytics":
+      "performing data analysis, visualization and reporting",
+
+    "python development":
+      "developing Python-based software applications",
+
+    "java development":
+      "developing Java-based software applications",
+
+    "android development":
+      "developing Android mobile applications",
+
+    "app development":
+      "designing and developing software applications",
+
+    "software development":
+      "designing, developing and testing software applications",
+
+    "cyber security":
+      "learning and applying cybersecurity practices and techniques",
+
+    "cybersecurity":
+      "learning and applying cybersecurity practices and techniques",
+
+    "cloud computing":
+      "working with cloud computing technologies and services",
+
+    "devops":
+      "working with software development and deployment automation",
+
+    "ui/ux design":
+      "designing user interfaces and improving user experiences",
+
+    "digital marketing":
+      "implementing digital marketing strategies and campaigns",
+  };
+
+  // Exact matching.
+  if (descriptions[domain]) {
+    return descriptions[domain];
+  }
+
+  // Partial matching for different domain titles.
+  if (
+    domain.includes("full stack") ||
+    domain.includes("fullstack")
+  ) {
+    return descriptions["full stack development"];
+  }
+
+  if (
+    domain.includes("ai/ml") ||
+    domain.includes("aiml") ||
+    domain.includes("machine learning")
+  ) {
+    return descriptions["machine learning"];
+  }
+
+  if (domain.includes("artificial intelligence")) {
+    return descriptions["artificial intelligence"];
+  }
+
+  if (domain.includes("frontend")) {
+    return descriptions["frontend development"];
+  }
+
+  if (domain.includes("backend")) {
+    return descriptions["backend development"];
+  }
+
+  if (domain.includes("web")) {
+    return descriptions["web development"];
+  }
+
+  if (
+    domain.includes("android") ||
+    domain.includes("mobile")
+  ) {
+    return descriptions["android development"];
+  }
+
+  if (
+    domain.includes("cyber") ||
+    domain.includes("security")
+  ) {
+    return descriptions["cyber security"];
+  }
+
+  if (domain.includes("cloud")) {
+    return descriptions["cloud computing"];
+  }
+
+  if (domain.includes("devops")) {
+    return descriptions["devops"];
+  }
+
+  if (domain.includes("data")) {
+    return descriptions["data science"];
+  }
+
+  if (domain.includes("python")) {
+    return descriptions["python development"];
+  }
+
+  if (domain.includes("java")) {
+    return descriptions["java development"];
+  }
+
+  if (domain.includes("marketing")) {
+    return descriptions["digital marketing"];
+  }
+
+  if (
+    domain.includes("ui/ux") ||
+    domain.includes("ui ux")
+  ) {
+    return descriptions["ui/ux design"];
+  }
+
+  // Generic fallback for newly added internship domains.
+  return `gaining practical experience in ${safe(program)}`;
+}
+
+// ======================================================
+// 9. DYNAMIC CERTIFICATE PARAGRAPH
+// ======================================================
+
+function buildCompletionParagraph(d: CertData): string {
+  const duration = durationText(d.durationMonths);
+
+  const mode = modeText(d.mode);
+
+  const program = safe(d.program);
+
+  const description = getDomainDescription(program);
+
+  return (
+    `has successfully completed a ${duration} ` +
+    `Industrial Training / Internship (${mode}) ` +
+    `in ${program} at ${COMPANY_NAME}, ` +
+    `from ${fmt(d.startDate)} to ${fmt(d.endDate)}, ` +
+    `${description}, ` +
+    `and fulfilling all completion requirements.`
+  );
+}
+
+// ======================================================
+// 10. CERTIFICATE ISSUE DATE VALIDATION
 // ======================================================
 
 function getValidIssueDate(
   endDate: Date,
   requestedDate: Date
 ): Date {
-  if (!isValidDate(endDate)) {
-    throw new Error("Invalid training completion date.");
-  }
-
-  if (!isValidDate(requestedDate)) {
+  if (
+    !isValidDate(endDate) ||
+    !isValidDate(requestedDate)
+  ) {
     throw new Error("Invalid certificate issue date.");
   }
-
-  // Certificate must be issued at least one calendar
-  // day after the training completion date.
 
   const minimumDate = new Date(
     Date.UTC(
@@ -144,7 +357,7 @@ function getValidIssueDate(
 }
 
 // ======================================================
-// 7. INPUT VALIDATION
+// 11. CERTIFICATE INPUT VALIDATION
 // ======================================================
 
 function validateCertificateData(d: CertData): void {
@@ -157,19 +370,19 @@ function validateCertificateData(d: CertData): void {
   }
 
   if (!safe(d.name)) {
-    throw new Error("Candidate name is required.");
+    throw new Error("Student name is required.");
   }
 
   if (!safe(d.program)) {
-    throw new Error("Training program is required.");
+    throw new Error("Internship domain is required.");
   }
 
   if (
     !Number.isInteger(d.durationMonths) ||
-    d.durationMonths <= 0
+    ![1, 3, 6].includes(d.durationMonths)
   ) {
     throw new Error(
-      "Training duration must be a positive integer."
+      "Internship duration must be 1, 3 or 6 months."
     );
   }
 
@@ -178,7 +391,7 @@ function validateCertificateData(d: CertData): void {
       String(d.mode).trim().toUpperCase()
     )
   ) {
-    throw new Error("Invalid training mode.");
+    throw new Error("Invalid internship mode.");
   }
 
   if (
@@ -186,12 +399,12 @@ function validateCertificateData(d: CertData): void {
     !isValidDate(d.endDate) ||
     !isValidDate(d.issuedAt)
   ) {
-    throw new Error("One or more certificate dates are invalid.");
+    throw new Error("Invalid internship dates.");
   }
 
-  if (d.startDate.getTime() > d.endDate.getTime()) {
+  if (d.startDate.getTime() >= d.endDate.getTime()) {
     throw new Error(
-      "Training start date cannot be after the end date."
+      "Internship end date must be after start date."
     );
   }
 
@@ -209,13 +422,13 @@ function validateCertificateData(d: CertData): void {
     )
   ) {
     throw new Error(
-      "Verification URL must use HTTP or HTTPS."
+      "Certificate verification URL must use HTTP or HTTPS."
     );
   }
 }
 
 // ======================================================
-// 8. CENTERED TEXT HELPER
+// 12. CENTERED TEXT HELPER
 // ======================================================
 
 function center(
@@ -240,7 +453,7 @@ function center(
 }
 
 // ======================================================
-// 9. CUSTOM CENTERED TEXT HELPER
+// 13. CUSTOM CENTERED TEXT HELPER
 // ======================================================
 
 function center2(
@@ -265,7 +478,7 @@ function center2(
 }
 
 // ======================================================
-// 10. CIRCULAR SEAL TEXT
+// 14. CIRCULAR SEAL TEXT
 // ======================================================
 
 function ring(
@@ -289,7 +502,7 @@ function ring(
   );
 
   const total = steps.reduce(
-    (sum, value) => sum + value,
+    (a, b) => a + b,
     0
   );
 
@@ -300,7 +513,7 @@ function ring(
 
     angle += steps[index];
 
-    const characterWidth = doc.widthOfString(character);
+    const width = doc.widthOfString(character);
 
     doc.save();
 
@@ -322,7 +535,7 @@ function ring(
 
     doc.text(
       character,
-      -characterWidth / 2,
+      -width / 2,
       -0.718 * fontSize,
       {
         lineBreak: false,
@@ -334,7 +547,7 @@ function ring(
 }
 
 // ======================================================
-// 11. OFFICIAL YDS COMPANY SEAL
+// 15. OFFICIAL YDS COMPANY SEAL
 // ======================================================
 
 function stamp(
@@ -352,13 +565,13 @@ function stamp(
     .fillColor(INK)
     .strokeColor(INK);
 
-  // Outer circle
+  // Outer circle.
   doc
     .circle(cx, cy, radius)
     .lineWidth(2.6)
     .stroke();
 
-  // Inner circles
+  // Inner circles.
   doc
     .circle(cx, cy, radius - 4.5)
     .lineWidth(0.8)
@@ -369,7 +582,7 @@ function stamp(
     .lineWidth(0.8)
     .stroke();
 
-  // Circular company text
+  // Circular text.
   ring(
     doc,
     "YASIN DIGITAL SOLUTIONS",
@@ -390,7 +603,7 @@ function stamp(
     6.2
   );
 
-  // Center logo text
+  // Center logo text.
   doc
     .font("Helvetica-Bold")
     .fontSize(19)
@@ -401,7 +614,7 @@ function stamp(
       lineBreak: false,
     });
 
-  // Side dots
+  // Side dots.
   for (const side of [-1, 1]) {
     doc
       .circle(cx + side * 48.5, cy, 1.7)
@@ -412,7 +625,7 @@ function stamp(
 }
 
 // ======================================================
-// 12. MAIN CERTIFICATE PDF GENERATOR
+// 16. MAIN CERTIFICATE PDF GENERATOR
 // ======================================================
 
 export async function buildCertificatePdf(
@@ -420,13 +633,15 @@ export async function buildCertificatePdf(
 ): Promise<Buffer> {
 
   // ------------------------------------------
-  // Validate all certificate information
+  // Validate certificate data.
   // ------------------------------------------
 
   validateCertificateData(d);
 
   const certificateId = safe(d.certificateId);
+
   const candidateName = safe(d.name);
+
   const program = safe(d.program);
 
   const signatory = safe(
@@ -438,11 +653,11 @@ export async function buildCertificatePdf(
   );
 
   if (!signatory || !signatoryTitle) {
-    throw new Error("Valid signatory details are required.");
+    throw new Error("Invalid signatory information.");
   }
 
   // ------------------------------------------
-  // Validate issue date
+  // Validate issue date.
   // ------------------------------------------
 
   const issuedAt = getValidIssueDate(
@@ -451,7 +666,7 @@ export async function buildCertificatePdf(
   );
 
   // ------------------------------------------
-  // Generate QR code
+  // Generate QR verification code.
   // ------------------------------------------
 
   const qr = await QRCode.toBuffer(d.verifyUrl, {
@@ -465,7 +680,15 @@ export async function buildCertificatePdf(
   });
 
   // ------------------------------------------
-  // Check signature availability
+  // Check company logo.
+  // ------------------------------------------
+
+  const hasLogo =
+    fs.existsSync(LOGO_PATH) &&
+    fs.statSync(LOGO_PATH).isFile();
+
+  // ------------------------------------------
+  // Check founder signature.
   // ------------------------------------------
 
   const hasSignature =
@@ -473,7 +696,13 @@ export async function buildCertificatePdf(
     fs.statSync(SIGNATURE_PATH).isFile();
 
   // ------------------------------------------
-  // Generate PDF
+  // Generate dynamic paragraph.
+  // ------------------------------------------
+
+  const body = buildCompletionParagraph(d);
+
+  // ------------------------------------------
+  // Generate PDF.
   // ------------------------------------------
 
   return new Promise<Buffer>((resolve, reject) => {
@@ -485,8 +714,7 @@ export async function buildCertificatePdf(
         info: {
           Title: `Certificate ${certificateId}`,
           Author: COMPANY_NAME,
-          Subject:
-            "Industrial Training Certificate of Completion",
+          Subject: `${program} Internship Certificate`,
           Creator: COMPANY_NAME,
         },
       });
@@ -506,6 +734,7 @@ export async function buildCertificatePdf(
       });
 
       const W = doc.page.width;
+
       const H = doc.page.height;
 
       // ==========================================
@@ -536,7 +765,19 @@ export async function buildCertificatePdf(
       }
 
       // ==========================================
-      // 2. COMPANY HEADER
+      // 2. YDS COMPANY LOGO
+      // ==========================================
+
+      if (hasLogo) {
+        doc.image(LOGO_PATH, 42, 34, {
+          fit: [52, 52],
+          align: "center",
+          valign: "center",
+        });
+      }
+
+      // ==========================================
+      // 3. COMPANY HEADER
       // ==========================================
 
       center(
@@ -565,7 +806,7 @@ export async function buildCertificatePdf(
         .stroke(LIGHT);
 
       // ==========================================
-      // 3. CERTIFICATE TITLE
+      // 4. CERTIFICATE TITLE
       // ==========================================
 
       center(
@@ -589,7 +830,7 @@ export async function buildCertificatePdf(
       );
 
       // ==========================================
-      // 4. CANDIDATE NAME
+      // 5. CANDIDATE NAME
       // ==========================================
 
       center(
@@ -631,19 +872,8 @@ export async function buildCertificatePdf(
         .stroke(GREY);
 
       // ==========================================
-      // 5. TRAINING COMPLETION DETAILS
+      // 6. DYNAMIC INTERNSHIP COMPLETION DETAILS
       // ==========================================
-
-      const months = d.durationMonths;
-
-      const body =
-        `has successfully completed a ${months}-month ` +
-        `Industrial Training / Internship ` +
-        `(${modeText(d.mode)}) in ${program} ` +
-        `at ${COMPANY_NAME}, from ` +
-        `${formatDate(d.startDate)} to ${formatDate(d.endDate)}, ` +
-        `and fulfilled the prescribed training and ` +
-        `project completion requirements.`;
 
       doc
         .font("Times-Roman")
@@ -656,12 +886,12 @@ export async function buildCertificatePdf(
         });
 
       // ==========================================
-      // 6. VERIFICATION SECTION
+      // 7. BOTTOM VERIFICATION SECTION
       // ==========================================
 
       const by = 410;
 
-      // QR code
+      // QR code.
       doc.image(qr, 58, by, {
         width: 92,
         height: 92,
@@ -680,7 +910,7 @@ export async function buildCertificatePdf(
 
       const tx = 162;
 
-      // Certificate ID
+      // Certificate ID.
       doc
         .font("Helvetica")
         .fontSize(7.5)
@@ -699,7 +929,7 @@ export async function buildCertificatePdf(
           ellipsis: true,
         });
 
-      // Issue date
+      // Issue date.
       doc
         .font("Helvetica")
         .fontSize(7.5)
@@ -712,11 +942,11 @@ export async function buildCertificatePdf(
         .font("Helvetica-Bold")
         .fontSize(10)
         .fillColor(NAVY)
-        .text(formatDate(issuedAt), tx, by + 51, {
+        .text(fmt(issuedAt), tx, by + 51, {
           lineBreak: false,
         });
 
-      // Verification URL
+      // Verification URL.
       doc
         .font("Helvetica")
         .fontSize(7.5)
@@ -736,7 +966,7 @@ export async function buildCertificatePdf(
         });
 
       // ==========================================
-      // 7. OFFICIAL COMPANY SEAL
+      // 8. OFFICIAL YDS COMPANY SEAL
       // ==========================================
 
       stamp(
@@ -746,7 +976,7 @@ export async function buildCertificatePdf(
       );
 
       // ==========================================
-      // 8. FOUNDER & PROPRIETOR SIGNATURE
+      // 9. FOUNDER & PROPRIETOR SIGNATURE
       // ==========================================
 
       const signatureWidth = 170;
@@ -755,33 +985,32 @@ export async function buildCertificatePdf(
 
       const sy = by + 62;
 
-      let signatureImageLoaded = false;
+      let signatureLoaded = false;
 
-      // Try loading the original signature image.
       if (hasSignature) {
         try {
           doc.image(
             SIGNATURE_PATH,
             sx,
-            sy - 49,
+            sy - 52 + 3,
             {
-              fit: [signatureWidth, 49],
+              fit: [signatureWidth, 52],
               align: "center",
               valign: "bottom",
             }
           );
 
-          signatureImageLoaded = true;
+          signatureLoaded = true;
         } catch (error) {
           console.warn(
-            "Unable to load signature image. Using text signature.",
+            "Unable to load founder signature:",
             error
           );
         }
       }
 
-      // Fallback signature
-      if (!signatureImageLoaded) {
+      // Text fallback when signature is unavailable.
+      if (!signatureLoaded) {
         center2(
           doc,
           signatory,
@@ -794,7 +1023,7 @@ export async function buildCertificatePdf(
         );
       }
 
-      // Signature line
+      // Signature line.
       doc
         .moveTo(sx, sy)
         .lineTo(sx + signatureWidth, sy)
@@ -803,8 +1032,7 @@ export async function buildCertificatePdf(
 
       let ty = sy + 6;
 
-      // Signatory name
-      if (signatureImageLoaded) {
+      if (signatureLoaded) {
         center2(
           doc,
           signatory,
@@ -819,7 +1047,7 @@ export async function buildCertificatePdf(
         ty += 14;
       }
 
-      // Designation
+      // Founder designation.
       center2(
         doc,
         signatoryTitle,
@@ -831,7 +1059,7 @@ export async function buildCertificatePdf(
         NAVY
       );
 
-      // Company name
+      // Company name.
       center2(
         doc,
         COMPANY_NAME,
@@ -844,12 +1072,12 @@ export async function buildCertificatePdf(
       );
 
       // ==========================================
-      // 9. CERTIFICATE FOOTER
+      // 10. CERTIFICATE FOOTER
       // ==========================================
 
       const footer =
         `This certificate can be verified by scanning the QR code ` +
-        `or entering the certificate ID on the verification page. ` +
+        `or entering the certificate ID at the verification page. ` +
         `Udyam Registration: ${UDYAM_NUMBER}. ` +
         COMPANY_WEBSITE;
 
@@ -864,7 +1092,7 @@ export async function buildCertificatePdf(
         });
 
       // ==========================================
-      // 10. FINALIZE PDF
+      // 11. FINALIZE PDF
       // ==========================================
 
       doc.end();
