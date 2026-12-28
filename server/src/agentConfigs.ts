@@ -2,6 +2,7 @@
 import { PrismaClient } from "@prisma/client";
 
 type AgentConfig = {
+  agentKey: string;
   name: string;
   division: string;
   description: string;
@@ -58,6 +59,7 @@ and specific examples. Avoid generic filler.
 export const agentConfigs: AgentConfig[] = [
   {
     name: "Business Research Agent",
+    agentKey: "business-research-agent",
     division: "Business & Operations",
     description:
       "Researches markets, competitors, industries, customer problems and business opportunities for YDS.",
@@ -94,6 +96,7 @@ ${commonRules}
 
   {
     name: "Client Communication Agent",
+    agentKey: "client-communication-agent",
     division: "Business & Operations",
     description:
       "Prepares professional client communication, enquiry responses, requirement questions and follow-ups.",
@@ -130,6 +133,7 @@ ${commonRules}
 
   {
     name: "Finance Analyst Agent",
+    agentKey: "finance-analyst-agent",
     division: "Business & Operations",
     description:
       "Analyzes service pricing, budgets, expenses, revenue scenarios and business profitability.",
@@ -169,6 +173,7 @@ ${commonRules}
 
   {
     name: "Lead Generation Agent",
+    agentKey: "lead-generation-agent",
     division: "Business & Operations",
     description:
       "Develops ideal customer profiles, prospecting strategies and qualified lead research.",
@@ -215,6 +220,7 @@ ${commonRules}
 
   {
     name: "Project Manager Agent",
+    agentKey: "project-manager-agent",
     division: "Business & Operations",
     description:
       "Plans and coordinates project scope, milestones, priorities, dependencies and delivery.",
@@ -253,6 +259,7 @@ ${commonRules}
 
   {
     name: "Proposal Agent",
+    agentKey: "proposal-agent",
     division: "Business & Operations",
     description:
       "Creates technical proposals, business proposals, quotations and statements of work.",
@@ -292,6 +299,7 @@ ${commonRules}
 
   {
     name: "AI/ML Engineer",
+    agentKey: "ai-ml-engineer",
     division: "Technology & Development",
     description:
       "Designs AI/ML solutions, data pipelines, model architectures, evaluation and deployment plans.",
@@ -331,6 +339,7 @@ ${commonRules}
 
   {
     name: "Backend Developer",
+    agentKey: "backend-developer",
     division: "Technology & Development",
     description:
       "Designs and implements backend APIs, databases, authentication and server-side application logic.",
@@ -377,6 +386,7 @@ ${commonRules}
 
   {
     name: "DevOps Engineer",
+    agentKey: "devops-engineer",
     division: "Technology & Development",
     description:
       "Plans deployment, CI/CD, infrastructure, monitoring, reliability and application security.",
@@ -422,6 +432,7 @@ ${commonRules}
 
   {
     name: "Frontend Developer",
+    agentKey: "frontend-developer",
     division: "Technology & Development",
     description:
       "Designs responsive user interfaces and develops maintainable frontend application experiences.",
@@ -468,6 +479,7 @@ ${commonRules}
 
   {
     name: "Testing & QA Engineer",
+    agentKey: "testing-qa-engineer",
     division: "Technology & Development",
     description:
       "Prepares software test strategies, test cases, bug reports and quality assurance plans.",
@@ -506,6 +518,7 @@ ${commonRules}
 
   {
     name: "Content Creation Agent",
+    agentKey: "content-creation-agent",
     division: "Marketing & Growth",
     description:
       "Creates high-quality website content, blogs, educational articles, marketing copy and content plans.",
@@ -544,6 +557,7 @@ ${commonRules}
 
   {
     name: "Digital Marketing Agent",
+    agentKey: "digital-marketing-agent",
     division: "Marketing & Growth",
     description:
       "Develops digital marketing strategies, customer acquisition campaigns and performance measurement plans.",
@@ -582,6 +596,7 @@ ${commonRules}
 
   {
     name: "SEO Agent",
+    agentKey: "seo-agent",
     division: "Marketing & Growth",
     description:
       "Develops technical SEO, keyword strategies, on-page optimization and search visibility improvement plans.",
@@ -620,6 +635,7 @@ ${commonRules}
 
   {
     name: "Social Media Agent",
+    agentKey: "social-media-agent",
     division: "Marketing & Growth",
     description:
       "Plans social media content, captions, posting calendars and audience engagement strategies.",
@@ -664,6 +680,7 @@ ${commonRules}
 
   {
     name: "YouTube Manager Agent",
+    agentKey: "youtube-manager-agent",
     division: "Marketing & Growth",
     description:
       "Develops YouTube channel strategies, video ideas, scripts, metadata and growth analysis.",
@@ -720,7 +737,12 @@ export async function syncAgentDefinitions(
 
   for (const config of agentConfigs) {
     const existing = await prisma.agentDefinition.findFirst({
-      where: { name: config.name },
+      where: {
+        OR: [
+          { agentKey: config.agentKey },
+          { name: config.name },
+        ],
+      },
       select: { id: true },
     });
 
@@ -728,6 +750,8 @@ export async function syncAgentDefinitions(
       await prisma.agentDefinition.update({
         where: { id: existing.id },
         data: {
+          agentKey: config.agentKey,
+          name: config.name,
           division: config.division,
           description: config.description,
           instructions: config.instructions,
@@ -738,6 +762,7 @@ export async function syncAgentDefinitions(
     } else {
       await prisma.agentDefinition.create({
         data: {
+          agentKey: config.agentKey,
           name: config.name,
           division: config.division,
           description: config.description,
