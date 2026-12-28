@@ -174,7 +174,7 @@ export function Company() {
               <td>Sole Proprietorship</td>
             </tr>
             <tr>
-              <th>Proprietor</th>
+              <th>Founder & Proprietor </th>
               <td>Nanasana Irfan</td>
             </tr>
             <tr>
