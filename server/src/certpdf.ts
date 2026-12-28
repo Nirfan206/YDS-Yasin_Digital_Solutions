@@ -18,6 +18,14 @@ export type CertData = {
   endDate: Date;
   issuedAt: Date;
   verifyUrl: string;
+  /**
+   * TRAINING     -> "Industrial Training"
+   * INTERNSHIP   -> "Internship"
+   *
+   * Optional temporarily for backward compatibility with existing
+   * certificate-generation calls. Pass this from the programme record.
+   */
+  certificateType?: "TRAINING" | "INTERNSHIP";
   signatoryName?: string;
   signatoryTitle?: string;
 };
@@ -305,16 +313,23 @@ function getDomainDescription(program: string): string {
 
 function buildCompletionParagraph(d: CertData): string {
   const duration = durationText(d.durationMonths);
-
   const mode = modeText(d.mode);
-
   const program = safe(d.program);
+
+  // Backward-compatible default: existing records without a type
+  // are treated as internships until the admin selects a type.
+  const certificateType = d.certificateType ?? "INTERNSHIP";
+
+  const certificateLabel =
+    certificateType === "TRAINING"
+      ? "Industrial Training"
+      : "Internship";
 
   const description = getDomainDescription(program);
 
   return (
     `has successfully completed a ${duration} ` +
-    `Industrial Training / Internship (${mode}) ` +
+    `${certificateLabel} (${mode}) ` +
     `in ${program} at ${COMPANY_NAME}, ` +
     `from ${fmt(d.startDate)} to ${fmt(d.endDate)}, ` +
     `${description}, ` +
@@ -375,6 +390,15 @@ function validateCertificateData(d: CertData): void {
 
   if (!safe(d.program)) {
     throw new Error("Internship domain is required.");
+  }
+
+  if (
+    d.certificateType !== undefined &&
+    !["TRAINING", "INTERNSHIP"].includes(d.certificateType)
+  ) {
+    throw new Error(
+      'Invalid certificate type. Use "TRAINING" or "INTERNSHIP".'
+    );
   }
 
   if (
@@ -714,7 +738,11 @@ export async function buildCertificatePdf(
         info: {
           Title: `Certificate ${certificateId}`,
           Author: COMPANY_NAME,
-          Subject: `${program} Internship Certificate`,
+          Subject: `${program} ${
+            (d.certificateType ?? "INTERNSHIP") === "TRAINING"
+              ? "Industrial Training"
+              : "Internship"
+          } Certificate`,
           Creator: COMPANY_NAME,
         },
       });
