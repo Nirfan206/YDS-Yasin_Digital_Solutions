@@ -4,6 +4,10 @@ import path from "path";
 import PDFDocument from "pdfkit";
 import QRCode from "qrcode";
 
+// ======================================================
+// 1. CERTIFICATE DATA TYPE
+// ======================================================
+
 export type CertData = {
   certificateId: string;
   name: string;
@@ -18,20 +22,11 @@ export type CertData = {
   signatoryTitle?: string;
 };
 
-const NAVY = "#0b1b3a";
-const BLUE = "#1d5fe0";
-const LIGHT = "#2b8cff";
-const GREY = "#5a6b88";
-const INK = "#1d3f9e";
+// ======================================================
+// 2. COMPANY CONFIGURATION
+// ======================================================
 
-const SIGNATURE_PATH = path.join(
-  __dirname,
-  "..",
-  "assets",
-  "director-signature.png"
-);
-
-const SIGNATURE_RATIO = 763 / 274;
+const COMPANY_NAME = "Yasin Digital Solutions";
 
 const COMPANY_ADDRESS =
   "Kommuru, Guntur Dist., Andhra Pradesh - 522235";
@@ -41,29 +36,94 @@ const UDYAM_NUMBER = "UDYAM-AP-04-0114430";
 const COMPANY_WEBSITE = "yasindigitalsolutions.com";
 
 const DEFAULT_SIGNATORY = "Nanasana Irfan";
+
 const DEFAULT_SIGNATORY_TITLE = "Founder & Proprietor";
 
-const safe = (s: string) =>
-  s.replace(/[^\x20-\x7E\u00A0-\u00FF]/g, "")
+// ======================================================
+// 3. CERTIFICATE COLORS
+// ======================================================
+
+const NAVY = "#0b1b3a";
+const BLUE = "#1d5fe0";
+const LIGHT = "#2b8cff";
+const GREY = "#5a6b88";
+const INK = "#1d3f9e";
+
+// ======================================================
+// 4. SIGNATURE IMAGE PATH
+// ======================================================
+
+const SIGNATURE_PATH = path.join(
+  __dirname,
+  "..",
+  "assets",
+  "director-signature.png"
+);
+
+// ======================================================
+// 5. HELPER FUNCTIONS
+// ======================================================
+
+function safe(value: string): string {
+  return String(value ?? "")
+    .replace(/[^\x20-\x7E\u00A0-\u00FF]/g, "")
     .replace(/\s+/g, " ")
     .trim();
+}
 
-const fmt = (d: Date) =>
-  d.toLocaleDateString("en-GB", {
+function isValidDate(date: Date): boolean {
+  return (
+    date instanceof Date &&
+    Number.isFinite(date.getTime())
+  );
+}
+
+function formatDate(date: Date): string {
+  if (!isValidDate(date)) {
+    throw new Error("Invalid certificate date.");
+  }
+
+  return date.toLocaleDateString("en-GB", {
     day: "2-digit",
     month: "long",
     year: "numeric",
     timeZone: "UTC",
   });
+}
 
-const modeText = (m: string) =>
-  ({
+function modeText(mode: string): string {
+  const normalized = String(mode ?? "")
+    .trim()
+    .toUpperCase();
+
+  const modes: Record<string, string> = {
     ONLINE: "Online",
     OFFLINE: "Offline",
     PROJECT_BASED: "Project-based",
-  } as Record<string, string>)[m] || m.toLowerCase();
+  };
 
-function getValidIssueDate(endDate: Date, requestedDate: Date): Date {
+  return modes[normalized] || normalized || "Training";
+}
+
+// ======================================================
+// 6. CERTIFICATE ISSUE DATE VALIDATION
+// ======================================================
+
+function getValidIssueDate(
+  endDate: Date,
+  requestedDate: Date
+): Date {
+  if (!isValidDate(endDate)) {
+    throw new Error("Invalid training completion date.");
+  }
+
+  if (!isValidDate(requestedDate)) {
+    throw new Error("Invalid certificate issue date.");
+  }
+
+  // Certificate must be issued at least one calendar
+  // day after the training completion date.
+
   const minimumDate = new Date(
     Date.UTC(
       endDate.getUTCFullYear(),
@@ -72,10 +132,91 @@ function getValidIssueDate(endDate: Date, requestedDate: Date): Date {
     )
   );
 
-  return requestedDate >= minimumDate
+  const requestedDay = Date.UTC(
+    requestedDate.getUTCFullYear(),
+    requestedDate.getUTCMonth(),
+    requestedDate.getUTCDate()
+  );
+
+  return requestedDay >= minimumDate.getTime()
     ? requestedDate
     : minimumDate;
 }
+
+// ======================================================
+// 7. INPUT VALIDATION
+// ======================================================
+
+function validateCertificateData(d: CertData): void {
+  if (!d || typeof d !== "object") {
+    throw new Error("Certificate data is required.");
+  }
+
+  if (!safe(d.certificateId)) {
+    throw new Error("Certificate ID is required.");
+  }
+
+  if (!safe(d.name)) {
+    throw new Error("Candidate name is required.");
+  }
+
+  if (!safe(d.program)) {
+    throw new Error("Training program is required.");
+  }
+
+  if (
+    !Number.isInteger(d.durationMonths) ||
+    d.durationMonths <= 0
+  ) {
+    throw new Error(
+      "Training duration must be a positive integer."
+    );
+  }
+
+  if (
+    !["ONLINE", "OFFLINE", "PROJECT_BASED"].includes(
+      String(d.mode).trim().toUpperCase()
+    )
+  ) {
+    throw new Error("Invalid training mode.");
+  }
+
+  if (
+    !isValidDate(d.startDate) ||
+    !isValidDate(d.endDate) ||
+    !isValidDate(d.issuedAt)
+  ) {
+    throw new Error("One or more certificate dates are invalid.");
+  }
+
+  if (d.startDate.getTime() > d.endDate.getTime()) {
+    throw new Error(
+      "Training start date cannot be after the end date."
+    );
+  }
+
+  let verificationUrl: URL;
+
+  try {
+    verificationUrl = new URL(d.verifyUrl);
+  } catch {
+    throw new Error("Invalid certificate verification URL.");
+  }
+
+  if (
+    !["http:", "https:"].includes(
+      verificationUrl.protocol
+    )
+  ) {
+    throw new Error(
+      "Verification URL must use HTTP or HTTPS."
+    );
+  }
+}
+
+// ======================================================
+// 8. CENTERED TEXT HELPER
+// ======================================================
 
 function center(
   doc: PDFKit.PDFDocument,
@@ -85,7 +226,7 @@ function center(
   size: number,
   color: string,
   spacing = 0
-) {
+): void {
   doc
     .font(font)
     .fontSize(size)
@@ -98,26 +239,34 @@ function center(
     });
 }
 
+// ======================================================
+// 9. CUSTOM CENTERED TEXT HELPER
+// ======================================================
+
 function center2(
   doc: PDFKit.PDFDocument,
   text: string,
   x: number,
   y: number,
-  w: number,
+  width: number,
   font: string,
   size: number,
   color: string
-) {
+): void {
   doc
     .font(font)
     .fontSize(size)
     .fillColor(color)
     .text(text, x, y, {
-      width: w,
+      width,
       align: "center",
       lineBreak: false,
     });
 }
+
+// ======================================================
+// 10. CIRCULAR SEAL TEXT
+// ======================================================
 
 function ring(
   doc: PDFKit.PDFDocument,
@@ -126,22 +275,32 @@ function ring(
   cy: number,
   radius: number,
   top: boolean,
-  fs: number
-) {
-  doc.font("Helvetica-Bold").fontSize(fs);
+  fontSize: number
+): void {
+  doc
+    .font("Helvetica-Bold")
+    .fontSize(fontSize);
 
-  const steps = [...text].map(
-    (ch) => (doc.widthOfString(ch) + 1.1) / radius
+  const characters = [...text];
+
+  const steps = characters.map(
+    (character) =>
+      (doc.widthOfString(character) + 1.1) / radius
   );
 
-  const total = steps.reduce((a, b) => a + b, 0);
-  let a = -total / 2;
+  const total = steps.reduce(
+    (sum, value) => sum + value,
+    0
+  );
 
-  [...text].forEach((ch, i) => {
-    const mid = a + steps[i] / 2;
-    a += steps[i];
+  let angle = -total / 2;
 
-    const w = doc.widthOfString(ch);
+  characters.forEach((character, index) => {
+    const mid = angle + steps[index] / 2;
+
+    angle += steps[index];
+
+    const characterWidth = doc.widthOfString(character);
 
     doc.save();
 
@@ -150,65 +309,151 @@ function ring(
         cx + radius * Math.sin(mid),
         cy - radius * Math.cos(mid)
       );
+
       doc.rotate((mid * 180) / Math.PI);
     } else {
       doc.translate(
         cx + radius * Math.sin(mid),
         cy + radius * Math.cos(mid)
       );
+
       doc.rotate((-mid * 180) / Math.PI);
     }
 
-    doc.text(ch, -w / 2, -0.718 * fs, {
-      lineBreak: false,
-    });
+    doc.text(
+      character,
+      -characterWidth / 2,
+      -0.718 * fontSize,
+      {
+        lineBreak: false,
+      }
+    );
 
     doc.restore();
   });
 }
 
+// ======================================================
+// 11. OFFICIAL YDS COMPANY SEAL
+// ======================================================
+
 function stamp(
   doc: PDFKit.PDFDocument,
   cx: number,
   cy: number
-) {
-  const r = 66;
+): void {
+  const radius = 66;
 
   doc.save();
 
-  doc.opacity(0.88).fillColor(INK).strokeColor(INK);
+  doc.opacity(0.88);
 
-  doc.circle(cx, cy, r).lineWidth(2.6).stroke();
-  doc.circle(cx, cy, r - 4.5).lineWidth(0.8).stroke();
-  doc.circle(cx, cy, r - 30).lineWidth(0.8).stroke();
+  doc
+    .fillColor(INK)
+    .strokeColor(INK);
 
-  ring(doc, "YASIN DIGITAL SOLUTIONS", cx, cy, 41.5, true, 6.6);
-  ring(doc, "OFFICIAL SEAL", cx, cy, 54, false, 6.2);
+  // Outer circle
+  doc
+    .circle(cx, cy, radius)
+    .lineWidth(2.6)
+    .stroke();
 
+  // Inner circles
+  doc
+    .circle(cx, cy, radius - 4.5)
+    .lineWidth(0.8)
+    .stroke();
+
+  doc
+    .circle(cx, cy, radius - 30)
+    .lineWidth(0.8)
+    .stroke();
+
+  // Circular company text
+  ring(
+    doc,
+    "YASIN DIGITAL SOLUTIONS",
+    cx,
+    cy,
+    41.5,
+    true,
+    6.6
+  );
+
+  ring(
+    doc,
+    "OFFICIAL SEAL",
+    cx,
+    cy,
+    54,
+    false,
+    6.2
+  );
+
+  // Center logo text
   doc
     .font("Helvetica-Bold")
     .fontSize(19)
+    .fillColor(INK)
     .text("YDS", cx - 30, cy - 7, {
       width: 60,
       align: "center",
       lineBreak: false,
     });
 
-  for (const sx of [-1, 1]) {
-    doc.circle(cx + sx * 48.5, cy, 1.7).fill();
+  // Side dots
+  for (const side of [-1, 1]) {
+    doc
+      .circle(cx + side * 48.5, cy, 1.7)
+      .fill(INK);
   }
 
   doc.restore();
 }
 
+// ======================================================
+// 12. MAIN CERTIFICATE PDF GENERATOR
+// ======================================================
+
 export async function buildCertificatePdf(
   d: CertData
 ): Promise<Buffer> {
 
-  // Validate issue date: always at least one day after completion.
-  const issuedAt = getValidIssueDate(d.endDate, d.issuedAt);
+  // ------------------------------------------
+  // Validate all certificate information
+  // ------------------------------------------
 
-  // Generate verification QR.
+  validateCertificateData(d);
+
+  const certificateId = safe(d.certificateId);
+  const candidateName = safe(d.name);
+  const program = safe(d.program);
+
+  const signatory = safe(
+    d.signatoryName || DEFAULT_SIGNATORY
+  );
+
+  const signatoryTitle = safe(
+    d.signatoryTitle || DEFAULT_SIGNATORY_TITLE
+  );
+
+  if (!signatory || !signatoryTitle) {
+    throw new Error("Valid signatory details are required.");
+  }
+
+  // ------------------------------------------
+  // Validate issue date
+  // ------------------------------------------
+
+  const issuedAt = getValidIssueDate(
+    d.endDate,
+    d.issuedAt
+  );
+
+  // ------------------------------------------
+  // Generate QR code
+  // ------------------------------------------
+
   const qr = await QRCode.toBuffer(d.verifyUrl, {
     margin: 1,
     width: 400,
@@ -219,360 +464,417 @@ export async function buildCertificatePdf(
     },
   });
 
-  const hasSignature = fs.existsSync(SIGNATURE_PATH);
+  // ------------------------------------------
+  // Check signature availability
+  // ------------------------------------------
 
-  return new Promise((resolve, reject) => {
+  const hasSignature =
+    fs.existsSync(SIGNATURE_PATH) &&
+    fs.statSync(SIGNATURE_PATH).isFile();
 
-    const doc = new PDFDocument({
-      size: "A4",
-      layout: "landscape",
-      margin: 0,
-      info: {
-        Title: `Certificate ${d.certificateId}`,
-        Author: "Yasin Digital Solutions",
-        Subject: "Industrial Training Certificate of Completion",
-      },
-    });
+  // ------------------------------------------
+  // Generate PDF
+  // ------------------------------------------
 
-    const chunks: Buffer[] = [];
-
-    doc.on("data", (c: Buffer) => chunks.push(c));
-    doc.on("end", () => resolve(Buffer.concat(chunks)));
-    doc.on("error", reject);
-
-    const W = doc.page.width;
-    const H = doc.page.height;
-
-    // ==========================================
-    // 1. CERTIFICATE FRAME
-    // ==========================================
-
-    doc
-      .rect(16, 16, W - 32, H - 32)
-      .lineWidth(3.5)
-      .stroke(NAVY);
-
-    doc
-      .rect(25, 25, W - 50, H - 50)
-      .lineWidth(1)
-      .stroke(LIGHT);
-
-    for (const [x, y] of [
-      [25, 25],
-      [W - 25, 25],
-      [25, H - 25],
-      [W - 25, H - 25],
-    ]) {
-      doc.circle(x, y, 5).fill(BLUE);
-    }
-
-    // ==========================================
-    // 2. HEADER SECTION
-    // ==========================================
-
-    center(
-      doc,
-      "YASIN DIGITAL SOLUTIONS",
-      46,
-      "Helvetica-Bold",
-      21,
-      NAVY,
-      3
-    );
-
-    // Company address and Udyam registration.
-    center(
-      doc,
-      `${COMPANY_ADDRESS} | Udyam Reg: ${UDYAM_NUMBER}`,
-      73,
-      "Helvetica",
-      8,
-      GREY
-    );
-
-    doc
-      .moveTo(W / 2 - 105, 96)
-      .lineTo(W / 2 + 105, 96)
-      .lineWidth(1.2)
-      .stroke(LIGHT);
-
-    // ==========================================
-    // 3. CERTIFICATE TITLE
-    // ==========================================
-
-    center(
-      doc,
-      "CERTIFICATE",
-      116,
-      "Times-Bold",
-      42,
-      BLUE,
-      7
-    );
-
-    center(
-      doc,
-      "OF COMPLETION",
-      165,
-      "Helvetica",
-      13,
-      NAVY,
-      6
-    );
-
-    // ==========================================
-    // 4. CANDIDATE NAME
-    // ==========================================
-
-    center(
-      doc,
-      "This is to certify that",
-      201,
-      "Times-Italic",
-      14,
-      GREY
-    );
-
-    const name = safe(d.name) || "Certificate Holder";
-
-    let nameSize = 36;
-
-    doc.font("Times-BoldItalic").fontSize(nameSize);
-
-    while (
-      doc.widthOfString(name) > W - 200 &&
-      nameSize > 18
-    ) {
-      nameSize -= 2;
-      doc.fontSize(nameSize);
-    }
-
-    center(
-      doc,
-      name,
-      225,
-      "Times-BoldItalic",
-      nameSize,
-      NAVY
-    );
-
-    doc
-      .moveTo(W / 2 - 230, 273)
-      .lineTo(W / 2 + 230, 273)
-      .lineWidth(0.8)
-      .stroke(GREY);
-
-    // ==========================================
-    // 5. TRAINING COMPLETION PARAGRAPH
-    // ==========================================
-
-    const months = d.durationMonths;
-
-    const body =
-      `has successfully completed a ${months}-Month ` +
-      `Industrial Training / Internship (${modeText(d.mode)}) ` +
-      `in ${safe(d.program)} at Yasin Digital Solutions, ` +
-      `from ${fmt(d.startDate)} to ${fmt(d.endDate)}, ` +
-      `contributing to live client web application development ` +
-      `and fulfilling all completion requirements.`;
-
-    doc
-      .font("Times-Roman")
-      .fontSize(13)
-      .fillColor(NAVY)
-      .text(body, 100, 290, {
-        width: W - 200,
-        align: "center",
-        lineGap: 4,
+  return new Promise<Buffer>((resolve, reject) => {
+    try {
+      const doc = new PDFDocument({
+        size: "A4",
+        layout: "landscape",
+        margin: 0,
+        info: {
+          Title: `Certificate ${certificateId}`,
+          Author: COMPANY_NAME,
+          Subject:
+            "Industrial Training Certificate of Completion",
+          Creator: COMPANY_NAME,
+        },
       });
 
-    // ==========================================
-    // 6. BOTTOM VERIFICATION SECTION
-    // ==========================================
+      const chunks: Buffer[] = [];
 
-    const by = 410;
-
-    // QR code.
-    doc.image(qr, 58, by, {
-      width: 92,
-    });
-
-    doc
-      .font("Helvetica")
-      .fontSize(7)
-      .fillColor(GREY)
-      .text("SCAN TO VERIFY", 58, by + 95, {
-        width: 92,
-        align: "center",
-        lineBreak: false,
-        characterSpacing: 0.8,
+      doc.on("data", (chunk: Buffer) => {
+        chunks.push(chunk);
       });
 
-    const tx = 162;
-
-    // Certificate ID.
-    doc
-      .font("Helvetica")
-      .fontSize(7.5)
-      .fillColor(GREY)
-      .text("CERTIFICATE ID", tx, by + 6, {
-        lineBreak: false,
+      doc.on("end", () => {
+        resolve(Buffer.concat(chunks));
       });
 
-    doc
-      .font("Helvetica-Bold")
-      .fontSize(12)
-      .fillColor(NAVY)
-      .text(d.certificateId, tx, by + 17, {
-        lineBreak: false,
+      doc.on("error", (error: Error) => {
+        reject(error);
       });
 
-    // Issue date.
-    doc
-      .font("Helvetica")
-      .fontSize(7.5)
-      .fillColor(GREY)
-      .text("ISSUED ON", tx, by + 40, {
-        lineBreak: false,
-      });
+      const W = doc.page.width;
+      const H = doc.page.height;
 
-    doc
-      .font("Helvetica-Bold")
-      .fontSize(10)
-      .fillColor(NAVY)
-      .text(fmt(issuedAt), tx, by + 51, {
-        lineBreak: false,
-      });
+      // ==========================================
+      // 1. CERTIFICATE FRAME
+      // ==========================================
 
-    // Verification link.
-    doc
-      .font("Helvetica")
-      .fontSize(7.5)
-      .fillColor(GREY)
-      .text("VERIFY ONLINE", tx, by + 70, {
-        lineBreak: false,
-      });
+      doc
+        .rect(16, 16, W - 32, H - 32)
+        .lineWidth(3.5)
+        .stroke(NAVY);
 
-    doc
-      .font("Helvetica")
-      .fontSize(6.8)
-      .fillColor(BLUE)
-      .text(d.verifyUrl, tx, by + 81, {
-        width: 190,
-      });
+      doc
+        .rect(25, 25, W - 50, H - 50)
+        .lineWidth(1)
+        .stroke(LIGHT);
 
-    // ==========================================
-    // 7. OFFICIAL COMPANY SEAL
-    // ==========================================
+      const corners: Array<[number, number]> = [
+        [25, 25],
+        [W - 25, 25],
+        [25, H - 25],
+        [W - 25, H - 25],
+      ];
 
-    stamp(doc, W / 2 + 30, by + 52);
+      for (const [x, y] of corners) {
+        doc
+          .circle(x, y, 5)
+          .fill(BLUE);
+      }
 
-    // ==========================================
-    // 8. FOUNDER & PROPRIETOR SIGNATURE
-    // ==========================================
+      // ==========================================
+      // 2. COMPANY HEADER
+      // ==========================================
 
-    const sw = 170;
-    const sx = W - 58 - sw;
-    const sy = by + 62;
-
-    const signatory = safe(
-      d.signatoryName || DEFAULT_SIGNATORY
-    );
-
-    const signatoryTitle = safe(
-      d.signatoryTitle || DEFAULT_SIGNATORY_TITLE
-    );
-
-    // Existing original signature image.
-    if (hasSignature) {
-      doc.image(
-        SIGNATURE_PATH,
-        sx,
-        sy - 52 + 3,
-        {
-          fit: [sw, 52],
-          align: "center",
-          valign: "bottom",
-        }
-      );
-    } else {
-      center2(
+      center(
         doc,
-        signatory,
-        sx,
-        sy - 22,
-        sw,
+        COMPANY_NAME.toUpperCase(),
+        46,
+        "Helvetica-Bold",
+        21,
+        NAVY,
+        3
+      );
+
+      center(
+        doc,
+        `${COMPANY_ADDRESS} | Udyam Reg: ${UDYAM_NUMBER}`,
+        73,
+        "Helvetica",
+        8,
+        GREY
+      );
+
+      doc
+        .moveTo(W / 2 - 105, 96)
+        .lineTo(W / 2 + 105, 96)
+        .lineWidth(1.2)
+        .stroke(LIGHT);
+
+      // ==========================================
+      // 3. CERTIFICATE TITLE
+      // ==========================================
+
+      center(
+        doc,
+        "CERTIFICATE",
+        116,
+        "Times-Bold",
+        42,
+        BLUE,
+        7
+      );
+
+      center(
+        doc,
+        "OF COMPLETION",
+        165,
+        "Helvetica",
+        13,
+        NAVY,
+        6
+      );
+
+      // ==========================================
+      // 4. CANDIDATE NAME
+      // ==========================================
+
+      center(
+        doc,
+        "This is to certify that",
+        201,
+        "Times-Italic",
+        14,
+        GREY
+      );
+
+      let nameSize = 36;
+
+      doc
+        .font("Times-BoldItalic")
+        .fontSize(nameSize);
+
+      while (
+        doc.widthOfString(candidateName) > W - 200 &&
+        nameSize > 18
+      ) {
+        nameSize -= 2;
+        doc.fontSize(nameSize);
+      }
+
+      center(
+        doc,
+        candidateName,
+        225,
         "Times-BoldItalic",
-        15,
+        nameSize,
         NAVY
       );
-    }
 
-    doc
-      .moveTo(sx, sy)
-      .lineTo(sx + sw, sy)
-      .lineWidth(0.9)
-      .stroke(NAVY);
+      doc
+        .moveTo(W / 2 - 230, 273)
+        .lineTo(W / 2 + 230, 273)
+        .lineWidth(0.8)
+        .stroke(GREY);
 
-    let ty = sy + 6;
+      // ==========================================
+      // 5. TRAINING COMPLETION DETAILS
+      // ==========================================
 
-    if (hasSignature) {
+      const months = d.durationMonths;
+
+      const body =
+        `has successfully completed a ${months}-month ` +
+        `Industrial Training / Internship ` +
+        `(${modeText(d.mode)}) in ${program} ` +
+        `at ${COMPANY_NAME}, from ` +
+        `${formatDate(d.startDate)} to ${formatDate(d.endDate)}, ` +
+        `and fulfilled the prescribed training and ` +
+        `project completion requirements.`;
+
+      doc
+        .font("Times-Roman")
+        .fontSize(13)
+        .fillColor(NAVY)
+        .text(body, 100, 290, {
+          width: W - 200,
+          align: "center",
+          lineGap: 4,
+        });
+
+      // ==========================================
+      // 6. VERIFICATION SECTION
+      // ==========================================
+
+      const by = 410;
+
+      // QR code
+      doc.image(qr, 58, by, {
+        width: 92,
+        height: 92,
+      });
+
+      doc
+        .font("Helvetica")
+        .fontSize(7)
+        .fillColor(GREY)
+        .text("SCAN TO VERIFY", 58, by + 95, {
+          width: 92,
+          align: "center",
+          lineBreak: false,
+          characterSpacing: 0.8,
+        });
+
+      const tx = 162;
+
+      // Certificate ID
+      doc
+        .font("Helvetica")
+        .fontSize(7.5)
+        .fillColor(GREY)
+        .text("CERTIFICATE ID", tx, by + 6, {
+          lineBreak: false,
+        });
+
+      doc
+        .font("Helvetica-Bold")
+        .fontSize(12)
+        .fillColor(NAVY)
+        .text(certificateId, tx, by + 17, {
+          width: 190,
+          lineBreak: false,
+          ellipsis: true,
+        });
+
+      // Issue date
+      doc
+        .font("Helvetica")
+        .fontSize(7.5)
+        .fillColor(GREY)
+        .text("ISSUED ON", tx, by + 40, {
+          lineBreak: false,
+        });
+
+      doc
+        .font("Helvetica-Bold")
+        .fontSize(10)
+        .fillColor(NAVY)
+        .text(formatDate(issuedAt), tx, by + 51, {
+          lineBreak: false,
+        });
+
+      // Verification URL
+      doc
+        .font("Helvetica")
+        .fontSize(7.5)
+        .fillColor(GREY)
+        .text("VERIFY ONLINE", tx, by + 70, {
+          lineBreak: false,
+        });
+
+      doc
+        .font("Helvetica")
+        .fontSize(6.8)
+        .fillColor(BLUE)
+        .text(d.verifyUrl, tx, by + 81, {
+          width: 190,
+          height: 20,
+          ellipsis: true,
+        });
+
+      // ==========================================
+      // 7. OFFICIAL COMPANY SEAL
+      // ==========================================
+
+      stamp(
+        doc,
+        W / 2 + 30,
+        by + 52
+      );
+
+      // ==========================================
+      // 8. FOUNDER & PROPRIETOR SIGNATURE
+      // ==========================================
+
+      const signatureWidth = 170;
+
+      const sx = W - 58 - signatureWidth;
+
+      const sy = by + 62;
+
+      let signatureImageLoaded = false;
+
+      // Try loading the original signature image.
+      if (hasSignature) {
+        try {
+          doc.image(
+            SIGNATURE_PATH,
+            sx,
+            sy - 49,
+            {
+              fit: [signatureWidth, 49],
+              align: "center",
+              valign: "bottom",
+            }
+          );
+
+          signatureImageLoaded = true;
+        } catch (error) {
+          console.warn(
+            "Unable to load signature image. Using text signature.",
+            error
+          );
+        }
+      }
+
+      // Fallback signature
+      if (!signatureImageLoaded) {
+        center2(
+          doc,
+          signatory,
+          sx,
+          sy - 22,
+          signatureWidth,
+          "Times-BoldItalic",
+          15,
+          NAVY
+        );
+      }
+
+      // Signature line
+      doc
+        .moveTo(sx, sy)
+        .lineTo(sx + signatureWidth, sy)
+        .lineWidth(0.9)
+        .stroke(NAVY);
+
+      let ty = sy + 6;
+
+      // Signatory name
+      if (signatureImageLoaded) {
+        center2(
+          doc,
+          signatory,
+          sx,
+          ty,
+          signatureWidth,
+          "Helvetica-Bold",
+          10,
+          NAVY
+        );
+
+        ty += 14;
+      }
+
+      // Designation
       center2(
         doc,
-        signatory,
+        signatoryTitle,
         sx,
         ty,
-        sw,
+        signatureWidth,
         "Helvetica-Bold",
-        10,
+        9.5,
         NAVY
       );
 
-      ty += 14;
+      // Company name
+      center2(
+        doc,
+        COMPANY_NAME,
+        sx,
+        ty + 14,
+        signatureWidth,
+        "Helvetica",
+        8.5,
+        GREY
+      );
+
+      // ==========================================
+      // 9. CERTIFICATE FOOTER
+      // ==========================================
+
+      const footer =
+        `This certificate can be verified by scanning the QR code ` +
+        `or entering the certificate ID on the verification page. ` +
+        `Udyam Registration: ${UDYAM_NUMBER}. ` +
+        COMPANY_WEBSITE;
+
+      doc
+        .font("Helvetica")
+        .fontSize(6.5)
+        .fillColor(GREY)
+        .text(footer, 45, H - 46, {
+          width: W - 90,
+          align: "center",
+          lineBreak: false,
+        });
+
+      // ==========================================
+      // 10. FINALIZE PDF
+      // ==========================================
+
+      doc.end();
+
+    } catch (error) {
+      reject(
+        error instanceof Error
+          ? error
+          : new Error("Certificate PDF generation failed.")
+      );
     }
-
-    center2(
-      doc,
-      signatoryTitle,
-      sx,
-      ty,
-      sw,
-      "Helvetica-Bold",
-      9.5,
-      NAVY
-    );
-
-    center2(
-      doc,
-      "Yasin Digital Solutions",
-      sx,
-      ty + 14,
-      sw,
-      "Helvetica",
-      8.5,
-      GREY
-    );
-
-    // ==========================================
-    // 9. FOOTER
-    // ==========================================
-
-    const footer =
-      `This certificate can be verified by scanning the QR code ` +
-      `or entering the certificate ID at the verification page. ` +
-      `Udyam Registration: ${UDYAM_NUMBER}. ` +
-      `${COMPANY_WEBSITE}`;
-
-    doc
-      .font("Helvetica")
-      .fontSize(6.5)
-      .fillColor(GREY)
-      .text(footer, 45, H - 46, {
-        width: W - 90,
-        align: "center",
-        lineBreak: false,
-      });
-
-    doc.end();
   });
 }
