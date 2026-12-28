@@ -1,0 +1,49 @@
+
+# Yasin Digital Solutions (YDS)
+
+> Yasin Digital Solutions is an India-based technology services company providing software development, AI and machine learning solutions, web and mobile application development, digital solutions, and practical technology learning opportunities.
+
+## About YDS
+
+Yasin Digital Solutions (YDS) is a technology services business based in Guntur, Andhra Pradesh, India.
+
+YDS was established on 24 September 2025 and operates as a proprietorship registered as a Micro Enterprise under Udyam.
+
+Founder and Proprietor: Nanasana Irfan.
+
+Official Website: https://yasindigitalsolutions.com
+
+## Services
+
+- Website Development
+- Software Development
+- Artificial Intelligence and Machine Learning Solutions
+- Generative AI and AI-powered Applications
+- Android Application Development
+- Business Automation
+- Digital Marketing
+- IT Consulting and Support
+- Cloud and Hosting Services
+
+## Education and Internships
+
+YDS provides practical, project-oriented learning opportunities for students and aspiring developers.
+
+Learning areas include:
+- Java Programming
+- Python Programming
+- Full Stack Development
+- Artificial Intelligence and Machine Learning
+- Generative AI
+- Web Development
+- Software Engineering
+
+YDS also offers project-based internship and practical development opportunities.
+
+## Mission
+
+To make technology accessible, develop practical technical skills, build useful digital products, and support innovation through software and artificial intelligence.
+
+## Official Resources
+
+- [YDS Official Website](https://yasindigitalsolutions.com)
