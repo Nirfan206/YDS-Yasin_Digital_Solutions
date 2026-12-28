@@ -51,11 +51,61 @@ export function Home() {
   );
 }
 
+
 export const About = () => (
   <Page title="About Us">
-    <p>Yasin Digital Solutions (YDS) is a technology services company based in Guntur, Andhra Pradesh, India. We provide software development, web and mobile application development, AI-powered solutions, IT consulting, and professional internship and training opportunities.</p>
-    <p>The company was established on 24 September 2025 and is registered as a Micro Enterprise (Services) under Udyam Registration UDYAM-AP-04-0114430.</p>
-    <p><Link className="btn primary" to="/services">Our services</Link> <Link className="btn" to="/contact">Contact us</Link></p>
+    <p>
+      Yasin Digital Solutions (YDS) is an IT and technology services
+      enterprise based in Kommuru, Kakumanu Mandal, Guntur District,
+      Andhra Pradesh, India. Founded by Nanasana Irfan, YDS is a
+      sole proprietorship dedicated to delivering innovative,
+      reliable, and affordable digital solutions.
+    </p>
+
+    <p>
+      We specialize in software development, website development,
+      web and mobile applications, Artificial Intelligence (AI),
+      Machine Learning (ML), IT consulting, digital solutions,
+      and technology training. We also provide practical,
+      project-based internship opportunities to help students
+      develop industry-relevant technical skills.
+    </p>
+
+    <p>
+      Yasin Digital Solutions is registered as a Micro Enterprise
+      under the Services sector through the Government of India's
+      Udyam Registration system.
+    </p>
+
+    <h2>Business Information</h2>
+    <ul>
+      <li><strong>Trade Name:</strong> Yasin Digital Solutions</li>
+      <li><strong>Legal Proprietor:</strong> Nanasana Irfan</li>
+      <li><strong>Business Constitution:</strong> Sole Proprietorship</li>
+      <li><strong>Designation:</strong> Founder & Proprietor</li>
+      <li><strong>Udyam Registration:</strong> UDYAM-AP-04-0114430</li>
+      <li><strong>Enterprise Category:</strong> Micro Enterprise</li>
+      <li><strong>Major Activity:</strong> Services</li>
+      <li><strong>Registration Date:</strong> 12 December 2025</li>
+      <li><strong>Location:</strong> Kommuru, Guntur District,
+        Andhra Pradesh – 522235, India</li>
+    </ul>
+
+    <p>
+      Our mission is to make technology accessible, empower
+      businesses through digital transformation, and create
+      opportunities for students and aspiring developers through
+      real-world projects and practical learning.
+    </p>
+
+    <p>
+      <Link className="btn primary" to="/services">
+        Our Services
+      </Link>{" "}
+      <Link className="btn" to="/contact">
+        Contact Us
+      </Link>
+    </p>
   </Page>
 );
 
