@@ -185,7 +185,7 @@ function Footer() {
         </div>
 
         <p style={{ marginTop: 22, fontSize: 13 }}>
-          © {new Date().getFullYear()} Yasin Digital Solutions.
+          © {new Date().getFullYear()} Yasin Digital Solutions.Irfan Nanasana,
           Udyam Registration: UDYAM-AP-04-0114430.
         </p>
       </div>
