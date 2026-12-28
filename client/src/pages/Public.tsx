@@ -200,10 +200,10 @@ export function Company() {
             <tr>
               <th>Website</th>
               <td>
-                <a href="https://yasindigitalsolutions.com"
+                <a href="https://yasindigitalsolutions.space"
                    target="_blank"
                    rel="noreferrer">
-                  yasindigitalsolutions.com
+                  yasindigitalsolutions.space
                 </a>
               </td>
             </tr>
