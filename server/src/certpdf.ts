@@ -41,7 +41,7 @@ const COMPANY_ADDRESS =
 
 const UDYAM_NUMBER = "UDYAM-AP-04-0114430";
 
-const COMPANY_WEBSITE = "yasindigitalsolutions.com";
+const COMPANY_WEBSITE = "https://yasindigitalsolutions.space/";
 
 const DEFAULT_SIGNATORY = "Nanasana Irfan";
 
