@@ -1,49 +1,46 @@
-
 # Yasin Digital Solutions (YDS)
 
-> Yasin Digital Solutions is an India-based technology services company providing software development, AI and machine learning solutions, web and mobile application development, digital solutions, and practical technology learning opportunities.
+> Yasin Digital Solutions (YDS) is an India-based technology services and digital innovation business based in Guntur, Andhra Pradesh. Founded by Nanasana Irfan, YDS focuses on software development, artificial intelligence, machine learning, web and mobile applications, business automation, and practical technology education. YDS also offers remote, project-based internship opportunities.
 
-## About YDS
+## Company
 
-Yasin Digital Solutions (YDS) is a technology services business based in Guntur, Andhra Pradesh, India.
-
-YDS was established on 24 September 2025 and operates as a proprietorship registered as a Micro Enterprise under Udyam.
-
-Founder and Proprietor: Nanasana Irfan.
-
-Official Website: https://yasindigitalsolutions.space
+- Name: Yasin Digital Solutions
+- Short name: YDS
+- Founder and Proprietor: Nanasana Irfan
+- Business structure: Sole proprietorship
+- Industry: Information Technology and IT-Enabled Services (IT-ITeS)
+- Established: 24 September 2025
+- Udyam Registration Number: UDYAM-AP-04-0114430
+- Location: Guntur, Andhra Pradesh, India
+- Official website: https://yasindigitalsolutions.space
+- Instagram: https://www.instagram.com/yasin.digital.solutions/
 
 ## Services
 
-- Website Development
-- Software Development
-- Artificial Intelligence and Machine Learning Solutions
-- Generative AI and AI-powered Applications
-- Android Application Development
-- Business Automation
-- Digital Marketing
-- IT Consulting and Support
-- Cloud and Hosting Services
+- Website and web application development
+- Custom software development
+- Full-stack application development
+- Android application development
+- Artificial intelligence and machine learning solutions
+- Generative AI applications and LLM integration
+- AI agent development and business automation
+- Database, API, cloud and hosting solutions
+- IT consulting, support and maintenance
+- Digital marketing
 
 ## Education and Internships
 
-YDS provides practical, project-oriented learning opportunities for students and aspiring developers.
+YDS provides text-based technical learning resources, practical exercises and project-oriented learning opportunities.
 
-Learning areas include:
-- Java Programming
-- Python Programming
-- Full Stack Development
-- Artificial Intelligence and Machine Learning
-- Generative AI
-- Web Development
-- Software Engineering
+Learning areas include Java, Python, data structures and algorithms, full-stack development, web development, AI/ML, Generative AI, databases and software engineering.
 
-YDS also offers project-based internship and practical development opportunities.
+YDS offers remote, project-based internship opportunities intended to help students and aspiring developers build practical skills and project portfolios.
 
 ## Mission
 
-To make technology accessible, develop practical technical skills, build useful digital products, and support innovation through software and artificial intelligence.
+To make technology accessible, develop practical technical skills, and build useful digital products and AI-powered solutions that address real-world problems.
 
-## Official Resources
+## Further information
 
-- [YDS Official Website](https://yasindigitalsolutions.space)
+Visit the official YDS website for current services, projects, learning programs and internship information:
+https://yasindigitalsolutions.space
