@@ -26,12 +26,12 @@ begin
     'academy_student_names'
   ] loop
     execute format('alter table public.%I enable row level security', t);
-    execute format('revoke all on table public.%I from anon, authenticated', t);
+    execute format('revoke all on table public.%I from anon, authenticated, service_role', t);
     execute format('grant select, insert, update on table public.%I to service_role', t);
   end loop;
 end $$;
 
-revoke all on table public.academy_completion_eligibility from anon, authenticated;
+revoke all on table public.academy_completion_eligibility from anon, authenticated, service_role;
 grant select on table public.academy_completion_eligibility to service_role;
 
 commit;
