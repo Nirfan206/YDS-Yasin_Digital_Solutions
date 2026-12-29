@@ -67,8 +67,10 @@ do $$ declare t text; begin
   foreach t in array array['academy_settings','academy_courses','academy_modules','academy_lessons','academy_enrollments','academy_payments','academy_internship_batches','academy_internship_enrollments','academy_internship_tasks','academy_submissions','academy_progress','academy_test_attempts','academy_lesson_submissions','academy_certificates','academy_student_names'] loop
     execute format('alter table public.%I enable row level security',t);
     execute format('revoke all on public.%I from anon, authenticated',t);
+    execute format('grant all on public.%I to service_role',t);
   end loop;
 end $$;
 revoke all on public.academy_completion_eligibility from anon,authenticated;
+grant select on public.academy_completion_eligibility to service_role;
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types) values('academy-private','academy-private',false,20971520,array['image/png','image/jpeg','image/webp','application/pdf','video/mp4','video/webm','text/plain','application/zip']) on conflict(id) do update set public=false,file_size_limit=20971520,allowed_mime_types=excluded.allowed_mime_types;
 -- No anon/authenticated storage policies: objects are only uploaded and signed by the YDS API.

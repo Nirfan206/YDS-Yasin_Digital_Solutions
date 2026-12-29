@@ -13,7 +13,7 @@ async function upload(file: File, kind: string) {
 }
 
 export function PaymentForm({ itemType, itemId, done }: { itemType: "course" | "internship"; itemId: string; done?: () => void }) {
-  const toast = useToast(); const info = useLoad(() => api<any>("/academy/payment-info")); const [busy, setBusy] = useState(false);
+  const toast = useToast(); const info = useLoad(() => api<any>(`/academy/payment-info?item_type=${itemType}&item_id=${encodeURIComponent(itemId)}`), [itemType,itemId]); const [busy, setBusy] = useState(false);
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault(); const f=e.currentTarget; const data=new FormData(f); const file=data.get("proof") as File;
     if (!file?.size) { toast("Choose a payment screenshot", "err"); return; }
@@ -24,7 +24,7 @@ export function PaymentForm({ itemType, itemId, done }: { itemType: "course" | "
   return <div className="card" style={{marginTop:16}}><h3>Pay by FamPay QR</h3>
     {info.loading ? <Loading/> : info.error ? <ErrorBox text={info.error}/> : <>
       {info.data?.qr_url ? <img src={info.data.qr_url} alt="YDS Academy FamPay payment QR" style={{width:220,maxWidth:"100%",borderRadius:12}}/> : <p className="muted">Payment QR has not been configured by the Academy administrator yet.</p>}
-      <p className="muted">Common configured QR. The final amount is checked against the selected item by the server{info.data?.amount ? ` (₹${info.data.amount})` : ""}.</p>
+      <p className="muted">Pay the amount shown for this item: {info.data?.amount ? `₹${info.data.amount}` : "not configured"}. The server checks the configured amount again when you submit.</p>
       <form className="f" onSubmit={submit}><label className="l">Transaction reference<input name="reference" required minLength={4} maxLength={120}/></label><label className="l">Payment screenshot<input name="proof" type="file" accept="image/png,image/jpeg,image/webp" required/></label><button className="btn primary" disabled={busy}>{busy?"Submitting…":"Submit payment for review"}</button></form>
     </>}
   </div>;

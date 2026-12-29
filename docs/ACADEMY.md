@@ -10,7 +10,7 @@ Academy is part of the existing YDS site and API. Its data and files live in a s
 4. Configure the public Academy FamPay QR and default amount in Admin → Academy → Settings. Set per-course and per-batch prices in the course/batch forms. The actual charge is copied into the pending payment at submission time.
 5. Publish a course or batch only after its lessons, materials, and payment amount are ready.
 
-The Supabase service role key bypasses RLS and is used only by the existing YDS Express API. RLS is enabled with no anon/authenticated policies, so browsers cannot query Academy tables or private storage directly. The API validates the existing YDS JWT, derives the student ID from that token, validates every write, and signs short-lived private file URLs. Keep the service key server-side and rotate it if it is exposed.
+The Supabase service role key bypasses RLS and is used only by the existing YDS Express API. RLS is enabled with no anon/authenticated policies, so browsers cannot query Academy tables or private storage directly. The API validates the existing YDS JWT, derives the student ID from that token, validates every write, and signs short-lived private file URLs. Payment-proof signing is restricted to admins, and student payment history does not return storage keys. Keep the service key server-side and rotate it if it is exposed.
 
 ## Payment operations
 
