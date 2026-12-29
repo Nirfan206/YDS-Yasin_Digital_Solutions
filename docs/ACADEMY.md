@@ -8,20 +8,28 @@ This deployment adds Academy to the existing YDS website and Express API. Academ
 2. Select or create the organization that should own Academy. Enter a distinct project name such as `yds-academy` and select the appropriate region and plan for your users.
 3. Generate a unique database password and save it in your password manager. It is not needed by the YDS API, but Supabase requires it when creating the project.
 4. Choose **Create new project** and wait until the project reports that it is ready.
-5. Open **Project Settings → API** (the dashboard label may be **API Keys** in the current dashboard). Copy the project URL and the legacy `service_role` JWT key for the current server implementation. The code sends this key as both `apikey` and `Authorization: Bearer ...`; do not use the browser `anon`/publishable key. Never put this value in `client`, a `VITE_` variable, source control, a ticket, or a browser.
+5. Open **Project Settings → API Keys**. Copy the project URL and either the legacy `service_role` JWT key or a current `sb_secret_...` key. Never use a browser `anon`/publishable key. Never put the service credential in `client`, a `VITE_` variable, source control, a ticket, or a browser.
 6. Keep this project separate from the existing YDS production database. No existing `DATABASE_URL`, YDS JWT secret, or production Supabase setting is to be changed as part of provisioning Academy.
 
-The server currently expects the legacy JWT-shaped `service_role` key. Supabase is transitioning to newer secret keys; adopting an `sb_secret_...` key requires checking/updating the server adapter’s header behavior first. Keep this as a planned key-rotation/code-compatibility item.
+The server accepts either legacy JWT-shaped `service_role` keys or current opaque `sb_secret_...` keys. It sends legacy keys as `apikey` plus `Authorization: Bearer`; opaque secret keys are sent only as `apikey`. A publishable key, anon key, or JWT whose role is not `service_role` is rejected as an invalid Academy server credential.
 
 ## 2. Apply the SQL migration
 
-There is one migration in this PR, and it must be run once in the new Academy project's **SQL Editor**:
+The base migration for a fresh Academy project is:
 
 ```text
 server/supabase/migrations/202612290001_academy.sql
 ```
 
 In the repository checkout, open that exact file, copy its complete contents, then in the Academy project select **SQL Editor → New query**, paste the SQL, and click **Run**. Confirm the editor reports success before continuing. Do not run the file against the YDS production database. Do not run it twice: it creates enum types and tables without `IF NOT EXISTS`, so a partially completed or repeated run needs inspection/reset rather than blind retry.
+
+For an Academy project where the base migration has already been applied but requests report `permission denied` for Academy tables or `academy_completion_eligibility`, apply this targeted grant repair migration:
+
+```text
+server/supabase/migrations/202612290002_academy_service_role_grants.sql
+```
+
+Run it in the separate Academy project's SQL Editor after confirming the first migration created the Academy objects. It repeats only grants/revokes for the named Academy tables and completion view, re-enables RLS on those tables, and grants schema usage to `service_role`. It does not grant access to unrelated public tables, change storage privacy, or alter YDS data. It is safe to re-run.
 
 The migration requires the standard Supabase `storage` schema and built-in `anon`, `authenticated`, and `service_role` roles. It enables `pgcrypto` (for `gen_random_uuid()`), creates the `academy-private` storage bucket, and defines the tables and indexes listed below. No additional extension or custom database role is required. `service_role` is a Supabase-provided elevated role; the server key has broad access and must remain secret.
 

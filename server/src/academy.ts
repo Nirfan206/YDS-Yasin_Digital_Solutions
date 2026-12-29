@@ -5,31 +5,16 @@ import { z } from "zod";
 import { asyncHandler } from "./http";
 import { AuthedRequest, requireAuth, requireRole } from "./auth";
 import { prisma } from "./db";
+import { createAcademySupabaseClient } from "./academySupabase";
 import { canAccessEnrolledItem, canAccessStorageKey, canReviewPayment, ownsStorageKey, resolveChargeAmount, scoreQuiz, shouldActivateEnrollment } from "./academyRules";
 
 const url = process.env.ACADEMY_SUPABASE_URL;
 const key = process.env.ACADEMY_SUPABASE_SERVICE_ROLE_KEY;
-const configured = !!url && !!key;
-const headers = () => ({ apikey: key!, Authorization: `Bearer ${key!}`, "Content-Type": "application/json" });
-async function db<T = any>(table: string, query = "", init: RequestInit = {}): Promise<T> {
-  if (!configured) throw Object.assign(new Error("Academy is not configured. Set the separate Academy Supabase project variables."), { status: 503 });
-  const r = await fetch(`${url}/rest/v1/${table}${query ? `?${query}` : ""}`, { ...init, headers: { ...headers(), ...(init.headers || {}) } });
-  const body = await r.json().catch(() => null);
-  if (!r.ok) throw Object.assign(new Error(body?.message || body?.details || "Academy database request failed"), { status: r.status === 409 ? 409 : 400 });
-  return body as T;
-}
-async function storage(path: string, init: RequestInit = {}) {
-  if (!configured) throw Object.assign(new Error("Academy storage is not configured."), { status: 503 });
-  const r = await fetch(`${url}/storage/v1${path}`, { ...init, headers: { apikey: key!, Authorization: `Bearer ${key!}`, ...(init.headers || {}) } });
-  const b = await r.json().catch(() => null);
-  if (!r.ok) throw Object.assign(new Error(b?.message || "Storage request failed"), { status: 400 });
-  return b;
-}
-async function storageObjectExists(storageKey: string) {
-  if (!configured) throw Object.assign(new Error("Academy storage is not configured."), { status: 503 });
-  const r=await fetch(`${url}/storage/v1/object/academy-private/${storageKey}`,{method:"HEAD",headers:{apikey:key!,Authorization:`Bearer ${key!}`}});
-  return r.ok;
-}
+const academySupabase = createAcademySupabaseClient(url, key);
+const configured = academySupabase.configured;
+const db = academySupabase.db;
+const storage = academySupabase.storage;
+const storageObjectExists = academySupabase.storageObjectExists;
 const id = (s: string) => encodeURIComponent(s);
 export const hasVerifiedInternshipPayment = async (studentId: string, internshipId: string) => (await db<any[]>("academy_payments", `select=id&student_id=eq.${id(studentId)}&item_type=eq.internship&item_id=eq.${id(internshipId)}&status=eq.approved&limit=1`)).length > 0;
 const text = (max = 10000) => z.string().trim().min(1).max(max);
@@ -220,3 +205,4 @@ academyAdminRouter.get("/completion-eligibility",asyncHandler(async(_req,res)=>r
 academyAdminRouter.patch("/lesson-submissions/:id",asyncHandler<AuthedRequest>(async(req,res)=>{const b=z.object({score:z.number().int().min(0).max(100),feedback:text(4000),approved:z.boolean()}).parse(req.body);const r=await db<any[]>("academy_lesson_submissions",`id=eq.${id(String(req.params.id))}`,{method:"PATCH",headers:{Prefer:"return=representation"},body:JSON.stringify({...b,evaluated_by:req.user!.id,evaluated_at:new Date().toISOString()})});res.json(r[0]);}));
 academyAdminRouter.patch("/submissions/:id",asyncHandler<AuthedRequest>(async(req,res)=>{const b=z.object({score:z.number().int().min(0).max(100),feedback:text(4000),approved:z.boolean()}).parse(req.body);const r=await db<any[]>("academy_submissions",`id=eq.${id(String(req.params.id))}`,{method:"PATCH",headers:{Prefer:"return=representation"},body:JSON.stringify({...b,evaluated_by:req.user!.id,evaluated_at:new Date().toISOString()})});res.json(r[0]);}));
 academyAdminRouter.post("/certificates",asyncHandler<AuthedRequest>(async(req,res)=>{const b=z.object({student_id:text(100),item_type:z.enum(["course","internship"]),item_id:text(100),approved:z.literal(true)}).parse(req.body);const complete=await db<any[]>("academy_completion_eligibility",`select=*&student_id=eq.${id(b.student_id)}&item_type=eq.${b.item_type}&item_id=eq.${id(b.item_id)}&eligible=eq.true&limit=1`);if(!complete.length)return res.status(422).json({error:"Successful completion is not established"});const itemTitle=complete[0].item_title;const profile=await prisma.userProfile.findUnique({where:{userId:b.student_id},select:{fullName:true}});const r=await db<any[]>("academy_certificates","select=*",{method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify({certificate_number:`YDSA-${new Date().getUTCFullYear()}-${crypto.randomBytes(5).toString("hex").toUpperCase()}`,student_id:b.student_id,student_name:profile?.fullName||"Student",item_type:b.item_type,item_id:b.item_id,item_title:itemTitle,issued_by:req.user!.id})});res.status(201).json(r[0]);}));
+
