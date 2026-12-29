@@ -4,6 +4,7 @@ import { prisma } from "./db";
 import { asyncHandler } from "./http";
 import { AuthedRequest, requireRole } from "./auth";
 import { pg, audit, dateOnly, todayUtc, addMonths } from "./util";
+import { hasVerifiedInternshipPayment } from "./academy";
 
 // ---------- Public ----------
 export const publicInternships = Router();
@@ -31,6 +32,7 @@ internMe.use(requireRole("INTERN"));
 
 internMe.post("/applications", asyncHandler<AuthedRequest>(async (req, res) => {
   const b = z.object({ internshipId: z.string(), message: z.string().max(2000).optional() }).parse(req.body);
+  if (!(await hasVerifiedInternshipPayment(req.user!.id, b.internshipId))) return res.status(402).json({ error: "Verified Academy payment is required before an internship application can activate." });
   const it = await prisma.internship.findFirst({ where: { id: b.internshipId, isPublished: true } });
   if (!it) return res.status(404).json({ error: "Internship not found" });
   const a = await prisma.application.create({ data: { userId: req.user!.id, internshipId: it.id, message: b.message } });
@@ -132,6 +134,7 @@ adminInternships.get("/applications", asyncHandler(async (req, res) => {
 adminInternships.patch("/applications/:id", asyncHandler<AuthedRequest>(async (req, res) => {
   const b = z.object({ status: z.enum(["APPROVED", "REJECTED"]), mentorId: z.string().optional(), startDate: dateOnly.optional() }).parse(req.body);
   const id = String(req.params.id);
+  if (b.status === "APPROVED") { const pending=await prisma.application.findUnique({where:{id},select:{userId:true,internshipId:true}}); if(pending && !(await hasVerifiedInternshipPayment(pending.userId,pending.internshipId))) return res.status(402).json({error:"Verified Academy payment is required before an internship can be approved."}); }
   const result = await prisma.$transaction(async (tx) => {
     const app = await tx.application.findUnique({ where: { id }, include: { internship: true } });
     if (!app) return { code: 404, error: "Application not found" } as const;

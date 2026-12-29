@@ -41,6 +41,8 @@ import { Verify } from "./pages/Verify";
 import { Portal } from "./pages/Portal";
 import { Admin } from "./pages/Admin";
 import { AIWorkforce } from "./pages/AIWorkforce";
+import { Academy, AcademyCourse, AcademyDashboard } from "./pages/Academy";
+import { AcademyVerify } from "./pages/AcademyVerify";
 
 function Nav() {
   const { me, logout } = useAuth();
@@ -78,6 +80,7 @@ function Nav() {
           <NavLink to="/services">Services</NavLink>
           <NavLink to="/projects">Portfolio</NavLink>
           <NavLink to="/internships">Internships</NavLink>
+          <NavLink to="/academy">YDS Academy</NavLink>
           <NavLink to="/company">Our Company</NavLink>
           <NavLink to="/blog">Blog</NavLink>
           <NavLink to="/verify">Verify Certificate</NavLink>
@@ -261,6 +264,10 @@ export default function App() {
             path="/internships/:id"
             element={<InternshipDetail />}
           />
+          <Route path="/academy" element={<Academy />} />
+          <Route path="/academy/courses/:id" element={<AcademyCourse />} />
+          <Route path="/academy/dashboard" element={<Protected role="INTERN"><AcademyDashboard /></Protected>} />
+          <Route path="/academy/verify/:number" element={<AcademyVerify />} />
 
           <Route
             path="/apply/:id"

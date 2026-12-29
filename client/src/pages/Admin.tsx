@@ -2,8 +2,9 @@ import { useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { api, apiUrl, fmtDate, monthName } from "../api";
 import { Badge, Empty, ErrorBox, Loading, Pager, tone, useLoad, useToast, confirmDo } from "../ui";
+import { AcademyAdmin } from "./AcademyAdmin";
 
-const TABS = ["Overview", "Applications", "Enrollments", "Certificates", "Internships", "Inquiries", "Messages", "Employees & Payslips", "Users", "Content"] as const;
+const TABS = ["Overview", "Applications", "Enrollments", "Certificates", "Internships", "Academy", "Inquiries", "Messages", "Employees & Payslips", "Users", "Content"] as const;
 type Tab = (typeof TABS)[number];
 const nm = (u: any) => u?.profile?.fullName || u?.email || "";
 
@@ -15,6 +16,7 @@ export function Admin() {
       <div className="tabs" role="tablist">{TABS.map((t) => <button key={t} className={t === tab ? "on" : ""} onClick={() => setTab(t)}>{t}</button>)}</div>
       {tab === "Overview" && <Overview />}{tab === "Applications" && <Applications />}{tab === "Enrollments" && <Enrollments />}
       {tab === "Certificates" && <Certificates />}{tab === "Internships" && <InternshipsAdmin />}{tab === "Inquiries" && <Inquiries />}
+      {tab === "Academy" && <AcademyAdmin />}
       {tab === "Messages" && <Messages />}{tab === "Employees & Payslips" && <Hr />}{tab === "Users" && <Users />}{tab === "Content" && <Content />}
     </div></section>
   );
