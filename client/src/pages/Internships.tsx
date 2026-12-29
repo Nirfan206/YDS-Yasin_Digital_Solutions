@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { Empty, ErrorBox, Loading, useLoad, useToast } from "../ui";
+import { PaymentForm } from "./Academy";
 
 const seatsLeft = (i: any) => (i.seats === 0 ? "Open seats" : `${Math.max(0, i.seats - i._count.enrollments)} of ${i.seats} seats left`);
 
@@ -47,23 +48,12 @@ export function InternshipDetail() {
 export function Apply() {
   const { id } = useParams();
   const nav = useNavigate();
-  const toast = useToast();
   const { data } = useLoad(() => api<any>(`/internships/${id}`), [id]);
-  const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
-  async function submit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault(); setBusy(true); setErr("");
-    try { await api("/me/applications", { method: "POST", body: { internshipId: id, message: new FormData(e.currentTarget).get("message") || undefined } }); toast("Application submitted"); nav("/portal"); }
-    catch (x: any) { setErr(x.message.startsWith("Already") ? "You have already applied for this internship." : x.message); setBusy(false); }
-  }
   return (
     <section className="block"><div className="container">
       <h1>Apply: {data?.title}</h1>
-      <form className="f" onSubmit={submit}>
-        <label className="l">Why do you want to join? (optional)<textarea name="message" maxLength={2000} /></label>
-        {err && <ErrorBox text={err} />}
-        <button className="btn primary" disabled={busy}>{busy ? "Submitting..." : "Submit application"}</button>
-      </form>
-      <p className="muted">Resume upload is not available yet. We will contact you for documents if you are shortlisted.</p>
+      <p>Submit your FamPay transaction reference and screenshot. An administrator will verify the payment and activate your internship enrollment.</p>
+      {id&&<PaymentForm itemType="internship" itemId={id} done={()=>nav("/portal")}/>}
     </div></section>
   );
 }

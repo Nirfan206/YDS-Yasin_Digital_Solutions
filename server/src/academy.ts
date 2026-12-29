@@ -1,0 +1,222 @@
+import { Router } from "express";
+import crypto from "crypto";
+import PDFDocument from "pdfkit";
+import { z } from "zod";
+import { asyncHandler } from "./http";
+import { AuthedRequest, requireAuth, requireRole } from "./auth";
+import { prisma } from "./db";
+import { canAccessEnrolledItem, canAccessStorageKey, canReviewPayment, ownsStorageKey, resolveChargeAmount, scoreQuiz, shouldActivateEnrollment } from "./academyRules";
+
+const url = process.env.ACADEMY_SUPABASE_URL;
+const key = process.env.ACADEMY_SUPABASE_SERVICE_ROLE_KEY;
+const configured = !!url && !!key;
+const headers = () => ({ apikey: key!, Authorization: `Bearer ${key!}`, "Content-Type": "application/json" });
+async function db<T = any>(table: string, query = "", init: RequestInit = {}): Promise<T> {
+  if (!configured) throw Object.assign(new Error("Academy is not configured. Set the separate Academy Supabase project variables."), { status: 503 });
+  const r = await fetch(`${url}/rest/v1/${table}${query ? `?${query}` : ""}`, { ...init, headers: { ...headers(), ...(init.headers || {}) } });
+  const body = await r.json().catch(() => null);
+  if (!r.ok) throw Object.assign(new Error(body?.message || body?.details || "Academy database request failed"), { status: r.status === 409 ? 409 : 400 });
+  return body as T;
+}
+async function storage(path: string, init: RequestInit = {}) {
+  if (!configured) throw Object.assign(new Error("Academy storage is not configured."), { status: 503 });
+  const r = await fetch(`${url}/storage/v1${path}`, { ...init, headers: { apikey: key!, Authorization: `Bearer ${key!}`, ...(init.headers || {}) } });
+  const b = await r.json().catch(() => null);
+  if (!r.ok) throw Object.assign(new Error(b?.message || "Storage request failed"), { status: 400 });
+  return b;
+}
+async function storageObjectExists(storageKey: string) {
+  if (!configured) throw Object.assign(new Error("Academy storage is not configured."), { status: 503 });
+  const r=await fetch(`${url}/storage/v1/object/academy-private/${storageKey}`,{method:"HEAD",headers:{apikey:key!,Authorization:`Bearer ${key!}`}});
+  return r.ok;
+}
+const id = (s: string) => encodeURIComponent(s);
+export const hasVerifiedInternshipPayment = async (studentId: string, internshipId: string) => (await db<any[]>("academy_payments", `select=id&student_id=eq.${id(studentId)}&item_type=eq.internship&item_id=eq.${id(internshipId)}&status=eq.approved&limit=1`)).length > 0;
+const text = (max = 10000) => z.string().trim().min(1).max(max);
+const courseSchema = z.object({ title: text(160), slug: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(180), description: text(10000), category: text(100), price: z.number().finite().min(0).max(1000000), published: z.boolean().default(false), thumbnail_key: z.string().max(500).nullable().optional() });
+const paymentSchema = z.object({ item_type: z.enum(["course", "internship"]), item_id: text(100), transaction_reference: z.string().trim().min(4).max(120), proof_key: z.string().min(3).max(500) });
+const lessonSchema = z.object({ title: text(180), kind: z.enum(["video", "pdf", "text", "quiz", "lab", "assignment"]), body: z.string().max(20000).default(""), material_key: z.string().max(500).nullable().optional(), video_url: z.string().url().max(2000).nullable().optional(), position: z.number().int().min(0).max(10000).default(0), duration_seconds: z.number().int().min(0).max(86400).default(0), time_limit_seconds: z.number().int().min(0).max(86400).default(0), quiz: z.array(z.object({ question: text(2000), options: z.array(text(500)).min(2).max(8), answer: z.number().int().min(0).max(7) })).max(100).default([]) });
+
+export const academyRouter = Router();
+academyRouter.get("/health", (_req, res) => res.json({ configured }));
+academyRouter.get("/courses", asyncHandler(async (_req, res) => {const rows=await db<any[]>("academy_courses", "select=id,title,slug,description,category,price,thumbnail_key,published,created_at&published=eq.true&order=created_at.desc");for(const c of rows)if(c.thumbnail_key)c.thumbnail_url=(await storage(`/object/sign/academy-private/${c.thumbnail_key}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({expiresIn:300})})).signedURL;res.json(rows.map(({thumbnail_key: _key,...course}:any)=>course));}));
+academyRouter.get("/payment-info", asyncHandler(async (req, res) => {
+  const s = (await db<any[]>("academy_settings", "select=payment_amount_fampay_qr,fam_pay_qr_key&limit=1"))[0] || {};
+  const kind=z.enum(["course","internship"]).optional().parse(req.query.item_type);const itemId=typeof req.query.item_id==="string"?req.query.item_id:"";
+  let amount=Number(s.payment_amount_fampay_qr||0);
+  if(kind&&itemId){let item:any=kind==="course"?(await db<any[]>("academy_courses",`select=id,price,published&id=eq.${id(itemId)}`))[0]:(await db<any[]>("academy_internship_batches",`select=id,price,published&id=eq.${id(itemId)}`).catch(()=>[]))[0];if(!item&&kind==="internship"){const legacy=await prisma.internship.findFirst({where:{id:itemId,isPublished:true},select:{id:true}});if(legacy)item={price:0,published:true};}if(!item?.published)return res.status(404).json({error:"Published item not found"});amount=resolveChargeAmount(item.price,s.payment_amount_fampay_qr);}
+  let qrUrl = null;
+  if (s.fam_pay_qr_key) qrUrl = (await storage(`/object/sign/academy-private/${s.fam_pay_qr_key}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ expiresIn: 300 }) })).signedURL;
+  res.json({ amount: amount || null, qr_url: qrUrl });
+}));
+academyRouter.get("/certificates/verify/:number", asyncHandler(async (req,res)=>{const rows=await db<any[]>("academy_certificates",`select=certificate_number,student_name,item_title,issued_at,revoked&certificate_number=eq.${id(String(req.params.number))}&limit=1`);res.json(rows[0]||{valid:false});}));
+academyRouter.get("/certificates/:number.pdf", asyncHandler(async(req,res)=>{const c=(await db<any[]>("academy_certificates",`select=*&certificate_number=eq.${id(String(req.params.number))}&limit=1`))[0];if(!c||c.revoked)return res.status(404).json({error:"Valid certificate not found"});res.setHeader("Content-Type","application/pdf");res.setHeader("Content-Disposition",`attachment; filename=${c.certificate_number}.pdf`);const pdf=new PDFDocument({size:"A4",layout:"landscape",margin:50});pdf.pipe(res);pdf.fontSize(30).text("YASIN DIGITAL SOLUTIONS",{align:"center"});pdf.moveDown(1.2).fontSize(20).text("Certificate of Completion",{align:"center"});pdf.moveDown().fontSize(14).text("This certifies that",{align:"center"});pdf.moveDown().fontSize(27).text(c.student_name,{align:"center"});pdf.moveDown().fontSize(14).text(`has successfully completed ${c.item_title}`,{align:"center"});pdf.moveDown(2).fontSize(12).text(`Certificate ${c.certificate_number} · Issued ${new Date(c.issued_at).toISOString().slice(0,10)}`,{align:"center"});pdf.end();}));
+academyRouter.get("/courses/:id", asyncHandler(async (req, res) => {
+  const rows = await db<any[]>("academy_courses", `select=*&id=eq.${id(String(req.params.id))}&published=eq.true`);
+  if (!rows[0]) return res.status(404).json({ error: "Course not found" });
+  const modules = await db<any[]>("academy_modules", `select=*,lessons:academy_lessons(*)&course_id=eq.${id(rows[0].id)}&order=position.asc`);
+  if(rows[0].thumbnail_key)rows[0].thumbnail_url=(await storage(`/object/sign/academy-private/${rows[0].thumbnail_key}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({expiresIn:300})})).signedURL;
+  res.json({ ...rows[0], thumbnail_key: undefined, modules: modules.map(m => ({ ...m, lessons: m.lessons.sort((a: any,b: any)=>a.position-b.position).map(({ quiz, material_key, ...l }: any) => ({ ...l, quiz: undefined })) })) });
+}));
+
+// All Academy operations use the existing YDS identity. The service key is server-only;
+// student ownership is always derived from the verified YDS JWT, never request input.
+academyRouter.use(requireAuth);
+academyRouter.get("/me", asyncHandler<AuthedRequest>(async (req, res) => {
+  const [payments, courses, internshipApps, certificates] = await Promise.all([
+    db<any[]>("academy_payments", `select=*&student_id=eq.${id(req.user!.id)}&order=created_at.desc`),
+    db<any[]>("academy_enrollments", `select=*,course:academy_courses(id,title,slug,category)&student_id=eq.${id(req.user!.id)}&order=created_at.desc`),
+    db<any[]>("academy_internship_enrollments", `select=*,batch:academy_internship_batches(id,title,duration_days)&student_id=eq.${id(req.user!.id)}&order=created_at.desc`),
+    db<any[]>("academy_certificates", `select=*&student_id=eq.${id(req.user!.id)}&order=issued_at.desc`),
+  ]);
+  for (const e of courses) { e.modules = await db<any[]>("academy_modules", `select=*,lessons:academy_lessons(id,title,kind,position,duration_seconds)&course_id=eq.${id(e.course_id)}&order=position.asc`); for (const m of e.modules) m.lessons.sort((a:any,b:any)=>a.position-b.position); e.progress = await db<any[]>("academy_progress", `select=lesson_id,completed,score&student_id=eq.${id(req.user!.id)}&course_id=eq.${id(e.course_id)}`); }
+  for(const e of internshipApps){e.tasks=await db<any[]>("academy_internship_tasks",`select=*&batch_id=eq.${id(e.batch_id)}&order=position.asc`);e.submissions=await db<any[]>("academy_submissions",`select=*&student_id=eq.${id(req.user!.id)}`);}
+  res.json({ payments: payments.map(({ proof_key: _proof, ...p }: any) => p), courses, internships: internshipApps, certificates });
+}));
+academyRouter.post("/payments", asyncHandler<AuthedRequest>(async (req, res) => {
+  const b = paymentSchema.parse(req.body);
+  if (!b.proof_key.startsWith("academy/proof/") || !ownsStorageKey(b.proof_key,req.user!.id)) return res.status(400).json({ error: "Invalid payment proof storage key" });
+  if(!(await storageObjectExists(b.proof_key)))return res.status(400).json({error:"Payment proof file was not found in private storage"});
+  const cfg = await db<any[]>("academy_settings", "select=payment_amount_fampay_qr,course_prices,internship_prices&limit=1");
+  let item: any = b.item_type === "course" ? (await db<any[]>("academy_courses", `select=id,price,published&id=eq.${id(b.item_id)}`))[0] : (await db<any[]>("academy_internship_batches", `select=id,price,published&id=eq.${id(b.item_id)}`).catch(()=>[]))[0];
+  if (!item && b.item_type === "internship") { const legacy=await prisma.internship.findFirst({where:{id:b.item_id,isPublished:true},select:{id:true}}); if(legacy)item={id:legacy.id,price:0,published:true,legacy:true}; }
+  if (!item?.published) return res.status(404).json({ error: "Published item not found" });
+  const amount = resolveChargeAmount(item.price, cfg[0]?.payment_amount_fampay_qr);
+  if (amount <= 0) return res.status(422).json({ error: "Payment amount has not been configured by an administrator" });
+  const existing = await db<any[]>("academy_payments", `select=id&student_id=eq.${id(req.user!.id)}&item_type=eq.${b.item_type}&item_id=eq.${id(b.item_id)}&status=in.(pending,approved)&limit=1`);
+  if (existing.length) return res.status(409).json({ error: "A payment request already exists for this item" });
+  const row = await db<any[]>("academy_payments", "select=*", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ ...b, student_id: req.user!.id, amount, status: "pending" }) });
+  res.status(201).json(row[0]);
+}));
+academyRouter.post("/upload", asyncHandler<AuthedRequest>(async (req, res) => {
+  const kind = String(req.query.kind || "");
+  if (!new Set(["proof", "material", "submission", "thumbnail", "qr"]).has(kind)) return res.status(400).json({ error: "Invalid upload kind" });
+  if (!Buffer.isBuffer(req.body) || req.body.length < 1 || req.body.length > 20 * 1024 * 1024) return res.status(413).json({ error: "Upload must be 1 byte to 20 MB" });
+  const mime = String(req.headers["content-type"] || "application/octet-stream");
+  const allowed = ["proof", "thumbnail", "qr"].includes(kind) ? ["image/png", "image/jpeg", "image/webp"] : kind === "material" ? ["application/pdf", "video/mp4", "video/webm"] : ["application/pdf", "text/plain", "application/zip", "image/png", "image/jpeg"];
+  if (!allowed.includes(mime)) return res.status(415).json({ error: "File type is not allowed" });
+  const keyPath = `academy/${kind}/${req.user!.id}/${crypto.randomUUID()}`;
+  await storage(`/object/academy-private/${keyPath}`, { method: "POST", headers: { "Content-Type": mime, "x-upsert": "false" }, body: new Uint8Array(req.body) });
+  res.status(201).json({ key: keyPath });
+}));
+academyRouter.post("/files/sign", asyncHandler<AuthedRequest>(async (req, res) => {
+  const b = z.object({ key: z.string().regex(/^academy\/(proof|material|submission|thumbnail|qr)\/[A-Za-z0-9_-]+\/[A-Za-z0-9-]+$/).max(500) }).parse(req.body);
+  // Upload layout is academy/<kind>/<user>/<uuid>; admins may review all proofs.
+  if (!canAccessStorageKey(b.key, req.user!.id, req.user!.role)) return res.status(403).json({ error: "File access denied" });
+  const result = await storage(`/object/sign/academy-private/${b.key}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ expiresIn: 120 }) });
+  res.json({ url: `${url}/storage/v1${result.signedURL}` });
+}));
+
+academyRouter.get("/internship-batches", asyncHandler(async (_req, res) => res.json(await db("academy_internship_batches", "select=id,title,description,duration_days,price,starts_at,ends_at,published&published=eq.true&order=starts_at.desc"))));
+academyRouter.post("/internship-applications", asyncHandler<AuthedRequest>(async (req, res) => {
+  const b = z.object({ batch_id: text(100), transaction_reference: z.string().trim().min(4).max(120), proof_key: text(500) }).parse(req.body);
+  if (!b.proof_key.startsWith("academy/proof/") || !ownsStorageKey(b.proof_key,req.user!.id)) return res.status(400).json({ error: "Invalid payment proof storage key" });
+  if(!(await storageObjectExists(b.proof_key)))return res.status(400).json({error:"Payment proof file was not found in private storage"});
+  const batch=(await db<any[]>("academy_internship_batches",`select=id,price,published&id=eq.${id(b.batch_id)}`))[0];
+  if(!batch?.published)return res.status(404).json({error:"Published internship batch not found"});
+  const cfg=(await db<any[]>("academy_settings","select=payment_amount_fampay_qr&limit=1"))[0];const amount=Number(batch.price||cfg?.payment_amount_fampay_qr||0);if(amount<=0)return res.status(422).json({error:"Payment amount has not been configured"});
+  const r = await db<any[]>("academy_payments", "select=*", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ item_type: "internship", item_id: b.batch_id, student_id: req.user!.id, transaction_reference: b.transaction_reference, proof_key: b.proof_key, amount, status: "pending" }) });
+  res.status(201).json(r[0]);
+}));
+academyRouter.post("/internship-submissions",asyncHandler<AuthedRequest>(async(req,res)=>{
+ const b=z.object({task_id:text(100),submission_key:text(500),notes:z.string().max(10000).default("")}).parse(req.body);if(!b.submission_key.split("/").includes(req.user!.id))return res.status(403).json({error:"Submission access denied"});
+ const task=(await db<any[]>("academy_internship_tasks",`select=id,batch_id&id=eq.${id(b.task_id)}`))[0];if(!task)return res.status(404).json({error:"Task not found"});const enrolled=await db<any[]>("academy_internship_enrollments",`select=id&batch_id=eq.${id(task.batch_id)}&student_id=eq.${id(req.user!.id)}&status=eq.active&limit=1`);if(!enrolled.length)return res.status(403).json({error:"Active internship enrollment required"});
+ const r=await db<any[]>("academy_submissions","on_conflict=student_id,task_id",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=representation"},body:JSON.stringify({student_id:req.user!.id,task_id:b.task_id,submission_key:b.submission_key,notes:b.notes,score:null,approved:false})});res.status(201).json(r[0]);
+}));
+academyRouter.get("/lessons/:id", asyncHandler<AuthedRequest>(async (req, res) => {
+  const l = (await db<any[]>("academy_lessons", `select=*,module:academy_modules(course_id)&id=eq.${id(String(req.params.id))}`))[0];
+  if (!l) return res.status(404).json({ error: "Lesson not found" });
+  const courseId=l.module?.course_id;
+  const access = await db<any[]>("academy_enrollments", `select=id&course_id=eq.${id(courseId)}&student_id=eq.${id(req.user!.id)}&status=eq.active&limit=1`);
+  if (req.user!.role !== "ADMIN" && (!access.length || !canAccessEnrolledItem("active"))) return res.status(403).json({ error: "Active enrollment required" });
+  if (l.material_key) l.material_url = (await storage(`/object/sign/academy-private/${l.material_key}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ expiresIn: 120 }) })).signedURL;
+  if (req.user!.role !== "ADMIN") l.quiz = (l.quiz || []).map(({ answer, ...q }: any) => q);
+  res.json(l);
+}));
+academyRouter.post("/lessons/:id/start", asyncHandler<AuthedRequest>(async (req,res)=>{
+  const lesson=(await db<any[]>("academy_lessons",`select=id,kind,time_limit_seconds,module:academy_modules(course_id)&id=eq.${id(String(req.params.id))}`))[0];
+  if(!lesson||lesson.kind!=="quiz")return res.status(404).json({error:"Timed test not found"});
+  const courseId=lesson.module?.course_id;const enrolled=await db<any[]>("academy_enrollments",`select=id&course_id=eq.${id(courseId)}&student_id=eq.${id(req.user!.id)}&status=eq.active&limit=1`);if(!enrolled.length)return res.status(403).json({error:"Active enrollment required"});
+  const prior=(await db<any[]>("academy_test_attempts",`select=id,expires_at,submitted_at&student_id=eq.${id(req.user!.id)}&lesson_id=eq.${id(lesson.id)}&limit=1`))[0];if(prior){if(prior.submitted_at||Date.now()>new Date(prior.expires_at).getTime())return res.status(409).json({error:"This timed test attempt has already ended"});return res.json(prior);}
+  const started=new Date();const seconds=Math.max(60,Number(lesson.time_limit_seconds)||1800);const r=await db<any[]>("academy_test_attempts","select=*",{method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify({student_id:req.user!.id,lesson_id:lesson.id,started_at:started.toISOString(),expires_at:new Date(started.getTime()+seconds*1000).toISOString()})});res.status(201).json(r[0]);
+}));
+academyRouter.post("/lesson-submissions", asyncHandler<AuthedRequest>(async(req,res)=>{
+  const b=z.object({lesson_id:text(100),submission_key:text(500),notes:z.string().max(10000).default("")}).parse(req.body);if(!b.submission_key.split("/").includes(req.user!.id))return res.status(403).json({error:"Submission access denied"});
+  const lesson=(await db<any[]>("academy_lessons",`select=id,kind,module:academy_modules(course_id)&id=eq.${id(b.lesson_id)}`))[0];if(!lesson||!["lab","assignment"].includes(lesson.kind))return res.status(404).json({error:"Lab or assignment not found"});const courseId=lesson.module?.course_id;
+  const enrolled=await db<any[]>("academy_enrollments",`select=id&course_id=eq.${id(courseId)}&student_id=eq.${id(req.user!.id)}&status=eq.active&limit=1`);if(!enrolled.length)return res.status(403).json({error:"Active enrollment required"});
+  const r=await db<any[]>("academy_lesson_submissions","on_conflict=student_id,lesson_id",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=representation"},body:JSON.stringify({student_id:req.user!.id,course_id:courseId,lesson_id:b.lesson_id,submission_key:b.submission_key,notes:b.notes,score:null,approved:false})});res.status(201).json(r[0]);
+}));
+academyRouter.post("/progress", asyncHandler<AuthedRequest>(async (req, res) => {
+  const b = z.object({ lesson_id: text(100), completed: z.boolean().default(true), answer: z.array(z.number().int().min(0)).max(200).optional(), duration_seconds: z.number().int().min(0).max(86400).optional() }).parse(req.body);
+  const lesson = (await db<any[]>("academy_lessons", `select=id,kind,quiz,module:academy_modules(course_id)&id=eq.${id(b.lesson_id)}`))[0];
+  if (!lesson) return res.status(404).json({ error: "Lesson not found" });
+  const courseId=lesson.module?.course_id;
+  const enrollment = await db<any[]>("academy_enrollments", `select=id&course_id=eq.${id(courseId)}&student_id=eq.${id(req.user!.id)}&status=eq.active&limit=1`);
+  if (!enrollment.length) return res.status(403).json({ error: "Active enrollment required" });
+  if(["lab","assignment"].includes(lesson.kind)){const reviewed=await db<any[]>("academy_lesson_submissions",`select=id&student_id=eq.${id(req.user!.id)}&lesson_id=eq.${id(b.lesson_id)}&approved=eq.true&limit=1`);if(!reviewed.length)return res.status(422).json({error:"A mentor must approve this submission before completion"});}
+  let score: number | undefined;
+  if (lesson.kind === "quiz") {
+    if (!b.answer) return res.status(400).json({ error: "Quiz answers are required" });
+    if (b.answer.length !== (lesson.quiz || []).length) return res.status(400).json({ error: "Submit one answer for each question" });
+    const attempt=(await db<any[]>("academy_test_attempts",`select=id,expires_at&student_id=eq.${id(req.user!.id)}&lesson_id=eq.${id(b.lesson_id)}&submitted_at=is.null&order=started_at.desc&limit=1`))[0];if(!attempt)return res.status(422).json({error:"Start the timed test before submitting"});if(Date.now()>new Date(attempt.expires_at).getTime())return res.status(422).json({error:"Test time expired"});
+    score = scoreQuiz(lesson.quiz || [], b.answer);
+    await db("academy_test_attempts",`id=eq.${id(attempt.id)}`,{method:"PATCH",body:JSON.stringify({submitted_at:new Date().toISOString(),score})});
+  }
+  const payload = { student_id: req.user!.id, course_id: courseId, lesson_id: b.lesson_id, completed: lesson.kind === "quiz" ? Number(score) >= 70 : b.completed, score: score ?? null, duration_seconds: b.duration_seconds ?? 0 };
+  const result = await db<any[]>("academy_progress", "on_conflict=student_id,lesson_id", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=representation" }, body: JSON.stringify(payload) });
+  res.json(result[0]);
+}));
+
+
+export const academyAdminRouter = Router();
+academyAdminRouter.use(requireAuth, requireRole("ADMIN"));
+academyAdminRouter.get("/settings", asyncHandler(async (_req, res) => res.json((await db<any[]>("academy_settings", "select=*&limit=1"))[0] || {})));
+academyAdminRouter.patch("/settings", asyncHandler(async (req, res) => {
+  const b = z.object({ payment_amount_fampay_qr: z.number().finite().min(0).max(1000000), fam_pay_qr_key: z.string().max(500).nullable(), course_prices: z.record(z.number().min(0)).optional(), internship_prices: z.record(z.number().min(0)).optional() }).partial().refine(x => Object.keys(x).length > 0).parse(req.body);
+  const row = (await db<any[]>("academy_settings", "id=eq.1", { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify(b) }))[0]; res.json(row);
+}));
+academyAdminRouter.get("/courses", asyncHandler(async (_req, res) => res.json(await db("academy_courses", "select=*,modules:academy_modules(*,lessons:academy_lessons(*))&order=created_at.desc"))));
+academyAdminRouter.post("/courses", asyncHandler(async (req, res) => { const b = courseSchema.parse(req.body); const r = await db<any[]>("academy_courses", "select=*", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(b) }); res.status(201).json(r[0]); }));
+academyAdminRouter.patch("/courses/:id", asyncHandler(async (req, res) => { const b = courseSchema.partial().parse(req.body); const r = await db<any[]>("academy_courses", `id=eq.${id(String(req.params.id))}`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify(b) }); if (!r[0]) return res.status(404).json({ error: "Course not found" }); res.json(r[0]); }));
+academyAdminRouter.post("/courses/:id/modules", asyncHandler(async (req, res) => { const b = z.object({ title: text(180), description: z.string().max(3000).default(""), position: z.number().int().min(0).default(0) }).parse(req.body); const r=await db<any[]>("academy_modules","select=*",{method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify({...b,course_id:String(req.params.id)})});res.status(201).json(r[0]); }));
+academyAdminRouter.post("/modules/:id/lessons", asyncHandler(async (req, res) => { const b=lessonSchema.parse(req.body); const r=await db<any[]>("academy_lessons","select=*",{method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify({...b,module_id:String(req.params.id)})});res.status(201).json(r[0]); }));
+academyAdminRouter.get("/payments", asyncHandler(async (_req,res)=>res.json(await db("academy_payments","select=*&order=created_at.asc&status=eq.pending"))));
+academyAdminRouter.patch("/payments/:id", asyncHandler<AuthedRequest>(async (req,res)=>{
+  const b=z.object({status:z.enum(["approved","rejected"]),rejection_reason:z.string().trim().min(3).max(1000).optional()}).parse(req.body);
+  const payment=(await db<any[]>("academy_payments",`select=*&id=eq.${id(String(req.params.id))}&status=eq.pending`))[0]; if(!payment)return res.status(404).json({error:"Pending payment not found"});
+  if(!canReviewPayment(payment.status,b.status,b.rejection_reason))return res.status(422).json({error:"A rejection reason is required"});
+  if(b.status==="approved"&&payment.item_type==="internship") { const batchCheck=await db<any[]>("academy_internship_batches",`select=id&id=eq.${id(payment.item_id)}`).catch(()=>[]);if(!batchCheck.length){const it=await prisma.internship.findFirst({where:{id:payment.item_id,isPublished:true}});if(!it)return res.status(409).json({error:"Internship is no longer published"});const already=await prisma.enrollment.findUnique({where:{userId_internshipId:{userId:payment.student_id,internshipId:it.id}}});if(!already&&it.seats>0&&await prisma.enrollment.count({where:{internshipId:it.id}})>=it.seats)return res.status(409).json({error:"No internship seats are available"});} }
+  const patch:any={status:b.status,reviewed_by:req.user!.id,reviewed_at:new Date().toISOString(),rejection_reason:b.status==="rejected"?b.rejection_reason:null};
+  const updated=(await db<any[]>("academy_payments",`id=eq.${id(payment.id)}&status=eq.pending`,{method:"PATCH",headers:{Prefer:"return=representation"},body:JSON.stringify(patch)}))[0]; if(!updated)return res.status(409).json({error:"Payment was already reviewed"});
+  try {
+  const batch = shouldActivateEnrollment(updated.status) && payment.item_type === "internship" ? await db<any[]>("academy_internship_batches", `select=id&id=eq.${id(payment.item_id)}`).catch(()=>[]) : [];
+  if(shouldActivateEnrollment(updated.status) && (payment.item_type==="course" || batch.length)) { const table=payment.item_type==="course"?"academy_enrollments":"academy_internship_enrollments"; const col=payment.item_type==="course"?"course_id":"batch_id"; await db(table,"select=id",{method:"POST",headers:{Prefer:"resolution=ignore-duplicates,return=minimal"},body:JSON.stringify({student_id:payment.student_id,[col]:payment.item_id,payment_id:payment.id,status:"active"})}); }
+  if (shouldActivateEnrollment(updated.status) && payment.item_type === "internship") {
+    if (!batch.length) {
+      const internship=await prisma.internship.findFirst({where:{id:payment.item_id,isPublished:true}});
+      if (internship) await prisma.$transaction(async tx=>{
+        const app=await tx.application.upsert({where:{userId_internshipId:{userId:payment.student_id,internshipId:internship.id}},create:{userId:payment.student_id,internshipId:internship.id,status:"APPROVED"},update:{status:"APPROVED"}});
+        const existing=await tx.enrollment.findUnique({where:{userId_internshipId:{userId:payment.student_id,internshipId:internship.id}}});
+        if(!existing) { if(internship.seats>0 && await tx.enrollment.count({where:{internshipId:internship.id}})>=internship.seats) throw Object.assign(new Error("No internship seats are available"),{status:409}); await tx.enrollment.create({data:{userId:payment.student_id,internshipId:internship.id,startDate:new Date(),endDate:new Date(Date.now()+internship.durationMonths*30*86400000)}}); }
+        await tx.notification.create({data:{userId:payment.student_id,type:"APPLICATION",title:"Internship enrollment activated",body:`Payment verified for ${internship.title}. Your enrollment is active.`}});
+        void app;
+      });
+    }
+  }
+  } catch (activationError) {
+    // The Supabase payment row and legacy YDS enrollment are separate databases.
+    // Restore pending state if enrollment activation fails so admins can retry safely.
+    await db("academy_payments", `id=eq.${id(payment.id)}&status=eq.approved`, { method: "PATCH", body: JSON.stringify({ status: "pending", reviewed_by: null, reviewed_at: null, rejection_reason: null }) });
+    throw activationError;
+  }
+  res.json(updated);
+}));
+academyAdminRouter.get("/internship-batches",asyncHandler(async(_req,res)=>res.json(await db("academy_internship_batches","select=*&order=created_at.desc"))));
+academyAdminRouter.post("/internship-batches",asyncHandler(async(req,res)=>{const b=z.object({title:text(180),description:text(10000),duration_days:z.number().int().min(1).max(730),price:z.number().min(0),starts_at:z.string().datetime().nullable().optional(),ends_at:z.string().datetime().nullable().optional(),published:z.boolean().default(false)}).parse(req.body);const r=await db<any[]>("academy_internship_batches","select=*",{method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify(b)});res.status(201).json(r[0]);}));
+academyAdminRouter.post("/internship-batches/:id/tasks",asyncHandler(async(req,res)=>{const b=z.object({title:text(180),description:text(10000),due_at:z.string().datetime().nullable().optional(),position:z.number().int().min(0).default(0)}).parse(req.body);const r=await db<any[]>("academy_internship_tasks","select=*",{method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify({...b,batch_id:String(req.params.id)})});res.status(201).json(r[0]);}));
+academyAdminRouter.get("/submissions",asyncHandler(async(_req,res)=>res.json(await db("academy_submissions","select=*&order=created_at.desc"))));
+academyAdminRouter.get("/lesson-submissions",asyncHandler(async(_req,res)=>res.json(await db("academy_lesson_submissions","select=*&order=created_at.desc"))));
+academyAdminRouter.get("/completion-eligibility",asyncHandler(async(_req,res)=>res.json(await db("academy_completion_eligibility","select=*&eligible=eq.true"))));
+academyAdminRouter.patch("/lesson-submissions/:id",asyncHandler<AuthedRequest>(async(req,res)=>{const b=z.object({score:z.number().int().min(0).max(100),feedback:text(4000),approved:z.boolean()}).parse(req.body);const r=await db<any[]>("academy_lesson_submissions",`id=eq.${id(String(req.params.id))}`,{method:"PATCH",headers:{Prefer:"return=representation"},body:JSON.stringify({...b,evaluated_by:req.user!.id,evaluated_at:new Date().toISOString()})});res.json(r[0]);}));
+academyAdminRouter.patch("/submissions/:id",asyncHandler<AuthedRequest>(async(req,res)=>{const b=z.object({score:z.number().int().min(0).max(100),feedback:text(4000),approved:z.boolean()}).parse(req.body);const r=await db<any[]>("academy_submissions",`id=eq.${id(String(req.params.id))}`,{method:"PATCH",headers:{Prefer:"return=representation"},body:JSON.stringify({...b,evaluated_by:req.user!.id,evaluated_at:new Date().toISOString()})});res.json(r[0]);}));
+academyAdminRouter.post("/certificates",asyncHandler<AuthedRequest>(async(req,res)=>{const b=z.object({student_id:text(100),item_type:z.enum(["course","internship"]),item_id:text(100),approved:z.literal(true)}).parse(req.body);const complete=await db<any[]>("academy_completion_eligibility",`select=*&student_id=eq.${id(b.student_id)}&item_type=eq.${b.item_type}&item_id=eq.${id(b.item_id)}&eligible=eq.true&limit=1`);if(!complete.length)return res.status(422).json({error:"Successful completion is not established"});const itemTitle=complete[0].item_title;const profile=await prisma.userProfile.findUnique({where:{userId:b.student_id},select:{fullName:true}});const r=await db<any[]>("academy_certificates","select=*",{method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify({certificate_number:`YDSA-${new Date().getUTCFullYear()}-${crypto.randomBytes(5).toString("hex").toUpperCase()}`,student_id:b.student_id,student_name:profile?.fullName||"Student",item_type:b.item_type,item_id:b.item_id,item_title:itemTitle,issued_by:req.user!.id})});res.status(201).json(r[0]);}));

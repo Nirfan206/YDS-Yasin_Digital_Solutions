@@ -16,6 +16,7 @@ import { meRouter } from "./me";
 import { publicInternships } from "./internships";
 import { publicContent } from "./cms";
 import { aiWorkforceRouter } from "./aiWorkforce";
+import { academyRouter, academyAdminRouter } from "./academy";
 
 // --------------------------------------------------
 // Environment configuration
@@ -49,6 +50,8 @@ app.use(
 );
 
 app.use(express.json({ limit: "100kb" }));
+// Private Academy uploads are raw bytes and are capped independently of JSON requests.
+app.use("/api/academy/upload", express.raw({ type: ["image/*", "application/pdf", "video/*", "text/plain", "application/zip"], limit: "20mb" }));
 
 // --------------------------------------------------
 // Rate limiting
@@ -129,6 +132,8 @@ app.use("/api", publicContent);
 app.use("/api/me", meRouter);
 
 app.use("/api/admin", adminRouter);
+app.use("/api/admin/academy", academyAdminRouter);
+app.use("/api/academy", academyRouter);
 
 // --------------------------------------------------
 // YDS AI Workforce API
@@ -197,6 +202,10 @@ app.use(
       return res.status(404).json({
         error: "Record not found",
       });
+    }
+
+    if (typeof err?.status === "number" && err.status >= 400 && err.status < 600) {
+      return res.status(err.status).json({ error: err.message || "Academy request failed" });
     }
 
     console.error("YDS API Error:", err);
