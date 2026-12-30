@@ -6,7 +6,7 @@ import { asyncHandler } from "./http";
 import { AuthedRequest, requireAuth, requireRole } from "./auth";
 import { prisma } from "./db";
 import { createAcademySupabaseClient } from "./academySupabase";
-import { canAccessLessonContent, canAccessStorageKey, canReviewPayment, canUploadAcademyKind, isValidAcademyFile, ownsStorageKey, publicLessonCurriculum, resolveChargeAmount, scoreQuiz, shouldActivateEnrollment } from "./academyRules";
+import { canAccessLessonContent, canAccessStorageKey, canReviewPayment, canUploadAcademyKind, isValidAcademyFile, ownsStorageKey, publicLessonCurriculum, resolveChargeAmount, scoreQuiz } from "./academyRules";
 
 const text = (max = 10000) => z.string().trim().min(1).max(max);
 const courseSchema = z.object({ title: text(160), slug: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(180), description: text(10000), category: text(100), price: z.number().finite().min(0).max(1000000), published: z.boolean().default(false), thumbnail_key: z.string().max(500).nullable().optional() });
@@ -77,7 +77,37 @@ academyRouter.get("/me", asyncHandler<AuthedRequest>(async (req, res) => {
   ]);
   for (const e of courses) { e.modules = await db<any[]>("academy_modules", `select=*,lessons:academy_lessons(id,title,kind,position,duration_seconds)&course_id=eq.${id(e.course_id)}&order=position.asc`); for (const m of e.modules) m.lessons.sort((a:any,b:any)=>a.position-b.position); e.progress = await db<any[]>("academy_progress", `select=lesson_id,completed,score&student_id=eq.${id(req.user!.id)}&course_id=eq.${id(e.course_id)}`); }
   for(const e of internshipApps){e.tasks=await db<any[]>("academy_internship_tasks",`select=*&batch_id=eq.${id(e.batch_id)}&order=position.asc`);e.submissions=await db<any[]>("academy_submissions",`select=*&student_id=eq.${id(req.user!.id)}`);}
-  res.json({ payments: payments.map(({ proof_key: _proof, ...p }: any) => p), courses, internships: internshipApps, certificates });
+  const paymentHistory = await Promise.all(payments.map(async (payment: any) => {
+    let itemTitle = "Unknown item";
+    let enrollmentStatus = "not_enrolled";
+    if (payment.item_type === "course") {
+      const enrolled = courses.find((course: any) => course.course_id === payment.item_id);
+      const item = enrolled?.course || (await db<any[]>("academy_courses", `select=id,title&id=eq.${id(payment.item_id)}&limit=1`))[0];
+      itemTitle = item?.title || itemTitle;
+      enrollmentStatus = enrolled?.status || enrollmentStatus;
+    } else {
+      const enrolled = internshipApps.find((entry: any) => entry.batch_id === payment.item_id);
+      const batch = enrolled?.batch || (await db<any[]>("academy_internship_batches", `select=id,title&id=eq.${id(payment.item_id)}&limit=1`))[0];
+      if (batch) {
+        itemTitle = batch.title;
+        enrollmentStatus = enrolled?.status || enrollmentStatus;
+      } else {
+        const legacy = await prismaClient.internship.findFirst({ where: { id: payment.item_id }, select: { title: true } });
+        itemTitle = legacy?.title || itemTitle;
+        const legacyEnrollment = await prismaClient.enrollment.findUnique({ where: { userId_internshipId: { userId: req.user!.id, internshipId: payment.item_id } }, select: { id: true } });
+        if (legacyEnrollment) enrollmentStatus = "active";
+      }
+    }
+    const { proof_key: _proof, ...safePayment } = payment;
+    return { ...safePayment, item_title: itemTitle, enrollment_status: enrollmentStatus };
+  }));
+  const paymentSummary = {
+    pending_count: payments.filter((payment: any) => payment.status === "pending").length,
+    approved_count: payments.filter((payment: any) => payment.status === "approved").length,
+    rejected_count: payments.filter((payment: any) => payment.status === "rejected").length,
+    approved_amount: payments.filter((payment: any) => payment.status === "approved").reduce((total: number, payment: any) => total + Number(payment.amount || 0), 0),
+  };
+  res.json({ payments: paymentHistory, payment_summary: paymentSummary, courses, internships: internshipApps, certificates });
 }));
 academyRouter.post("/payments", asyncHandler<AuthedRequest>(async (req, res) => {
   const b = paymentSchema.parse(req.body);
@@ -91,8 +121,14 @@ academyRouter.post("/payments", asyncHandler<AuthedRequest>(async (req, res) => 
   if (amount <= 0) return res.status(422).json({ error: "Payment amount has not been configured by an administrator" });
   const existing = await db<any[]>("academy_payments", `select=id&student_id=eq.${id(req.user!.id)}&item_type=eq.${b.item_type}&item_id=eq.${id(b.item_id)}&status=in.(pending,approved)&limit=1`);
   if (existing.length) return res.status(409).json({ error: "A payment request already exists for this item" });
-  const row = await db<any[]>("academy_payments", "select=*", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ ...b, student_id: req.user!.id, amount, status: "pending" }) });
-  res.status(201).json(row[0]);
+  try {
+    const row = await db<any[]>("academy_payments", "select=*", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ ...b, student_id: req.user!.id, amount, status: "pending" }) });
+    const { proof_key: _proof, ...safePayment } = row[0];
+    res.status(201).json(safePayment);
+  } catch (error: any) {
+    if (error?.status === 409) return res.status(409).json({ error: "This transaction reference or payment request has already been submitted" });
+    throw error;
+  }
 }));
 academyRouter.post("/upload", asyncHandler<AuthedRequest>(async (req, res) => {
   const kind = String(req.query.kind || "");
@@ -202,36 +238,56 @@ academyAdminRouter.post("/courses", asyncHandler(async (req, res) => { const b =
 academyAdminRouter.patch("/courses/:id", asyncHandler(async (req, res) => { const b = courseSchema.partial().parse(req.body); const r = await db<any[]>("academy_courses", `id=eq.${id(String(req.params.id))}`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify(b) }); if (!r[0]) return res.status(404).json({ error: "Course not found" }); res.json(r[0]); }));
 academyAdminRouter.post("/courses/:id/modules", asyncHandler(async (req, res) => { const b = z.object({ title: text(180), description: z.string().max(3000).default(""), position: z.number().int().min(0).default(0) }).parse(req.body); const r=await db<any[]>("academy_modules","select=*",{method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify({...b,course_id:String(req.params.id)})});res.status(201).json(r[0]); }));
 academyAdminRouter.post("/modules/:id/lessons", asyncHandler(async (req, res) => { const b=lessonSchema.parse(req.body); const r=await db<any[]>("academy_lessons","select=*",{method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify({...b,module_id:String(req.params.id)})});res.status(201).json(r[0]); }));
-academyAdminRouter.get("/payments", asyncHandler(async (_req,res)=>res.json(await db("academy_payments","select=*&order=created_at.asc&status=eq.pending"))));
+academyAdminRouter.get("/payments", asyncHandler(async (req,res)=>{
+  const status=z.enum(["pending","approved","rejected","all"]).default("pending").parse(req.query.status);
+  const statusFilter=status==="all"?"":`&status=eq.${status}`;
+  const payments=await db<any[]>("academy_payments",`select=*&order=created_at.desc${statusFilter}`);
+  const enriched=await Promise.all(payments.map(async(payment:any)=>{
+    const profile=await prismaClient.userProfile.findUnique({where:{userId:payment.student_id},select:{fullName:true}});
+    let itemTitle="Unknown item";
+    if(payment.item_type==="course")itemTitle=(await db<any[]>("academy_courses",`select=title&id=eq.${id(payment.item_id)}&limit=1`))[0]?.title||itemTitle;
+    else {
+      const batch=(await db<any[]>("academy_internship_batches",`select=title&id=eq.${id(payment.item_id)}&limit=1`))[0];
+      if(batch)itemTitle=batch.title;
+      else itemTitle=(await prismaClient.internship.findFirst({where:{id:payment.item_id},select:{title:true}}))?.title||itemTitle;
+    }
+    return {...payment,student_name:profile?.fullName||"Student",item_title:itemTitle};
+  }));
+  res.json(enriched);
+}));
 academyAdminRouter.patch("/payments/:id", asyncHandler<AuthedRequest>(async (req,res)=>{
   const b=z.object({status:z.enum(["approved","rejected"]),rejection_reason:z.string().trim().min(3).max(1000).optional()}).parse(req.body);
-  const payment=(await db<any[]>("academy_payments",`select=*&id=eq.${id(String(req.params.id))}&status=eq.pending`))[0]; if(!payment)return res.status(404).json({error:"Pending payment not found"});
+  const payment=(await db<any[]>("academy_payments",`select=*&id=eq.${id(String(req.params.id))}&status=eq.pending`))[0];
+  if(!payment)return res.status(404).json({error:"Pending payment not found"});
   if(!canReviewPayment(payment.status,b.status,b.rejection_reason))return res.status(422).json({error:"A rejection reason is required"});
-  if(b.status==="approved"&&payment.item_type==="internship") { const batchCheck=await db<any[]>("academy_internship_batches",`select=id&id=eq.${id(payment.item_id)}`).catch(()=>[]);if(!batchCheck.length){const it=await prismaClient.internship.findFirst({where:{id:payment.item_id,isPublished:true}});if(!it)return res.status(409).json({error:"Internship is no longer published"});const already=await prismaClient.enrollment.findUnique({where:{userId_internshipId:{userId:payment.student_id,internshipId:it.id}}});if(!already&&it.seats>0&&await prismaClient.enrollment.count({where:{internshipId:it.id}})>=it.seats)return res.status(409).json({error:"No internship seats are available"});} }
-  const patch:any={status:b.status,reviewed_by:req.user!.id,reviewed_at:new Date().toISOString(),rejection_reason:b.status==="rejected"?b.rejection_reason:null};
-  const updated=(await db<any[]>("academy_payments",`id=eq.${id(payment.id)}&status=eq.pending`,{method:"PATCH",headers:{Prefer:"return=representation"},body:JSON.stringify(patch)}))[0]; if(!updated)return res.status(409).json({error:"Payment was already reviewed"});
-  try {
-  const batch = shouldActivateEnrollment(updated.status) && payment.item_type === "internship" ? await db<any[]>("academy_internship_batches", `select=id&id=eq.${id(payment.item_id)}`).catch(()=>[]) : [];
-  if(shouldActivateEnrollment(updated.status) && (payment.item_type==="course" || batch.length)) { const table=payment.item_type==="course"?"academy_enrollments":"academy_internship_enrollments"; const col=payment.item_type==="course"?"course_id":"batch_id"; await db(table,"select=id",{method:"POST",headers:{Prefer:"resolution=ignore-duplicates,return=minimal"},body:JSON.stringify({student_id:payment.student_id,[col]:payment.item_id,payment_id:payment.id,status:"active"})}); }
-  if (shouldActivateEnrollment(updated.status) && payment.item_type === "internship") {
-    if (!batch.length) {
+
+  // Legacy YDS internships live in the existing YDS database. Activate that enrollment
+  // transactionally first; only then finalize the Academy payment. Retrying is idempotent.
+  if(b.status==="approved"&&payment.item_type==="internship"){
+    const batch=(await db<any[]>("academy_internship_batches",`select=id&id=eq.${id(payment.item_id)}&limit=1`))[0];
+    if(!batch){
       const internship=await prismaClient.internship.findFirst({where:{id:payment.item_id,isPublished:true}});
-      if (internship) await prismaClient.$transaction(async tx=>{
+      if(!internship)return res.status(409).json({error:"Internship is no longer published"});
+      const existing=await prismaClient.enrollment.findUnique({where:{userId_internshipId:{userId:payment.student_id,internshipId:internship.id}}});
+      if(!existing&&internship.seats>0&&await prismaClient.enrollment.count({where:{internshipId:internship.id}})>=internship.seats)return res.status(409).json({error:"No internship seats are available"});
+      await prismaClient.$transaction(async tx=>{
         const app=await tx.application.upsert({where:{userId_internshipId:{userId:payment.student_id,internshipId:internship.id}},create:{userId:payment.student_id,internshipId:internship.id,status:"APPROVED"},update:{status:"APPROVED"}});
-        const existing=await tx.enrollment.findUnique({where:{userId_internshipId:{userId:payment.student_id,internshipId:internship.id}}});
-        if(!existing) { if(internship.seats>0 && await tx.enrollment.count({where:{internshipId:internship.id}})>=internship.seats) throw Object.assign(new Error("No internship seats are available"),{status:409}); await tx.enrollment.create({data:{userId:payment.student_id,internshipId:internship.id,startDate:new Date(),endDate:new Date(Date.now()+internship.durationMonths*30*86400000)}}); }
-        await tx.notification.create({data:{userId:payment.student_id,type:"APPLICATION",title:"Internship enrollment activated",body:`Payment verified for ${internship.title}. Your enrollment is active.`}});
+        const enrolled=await tx.enrollment.findUnique({where:{userId_internshipId:{userId:payment.student_id,internshipId:internship.id}}});
+        if(!enrolled){
+          if(internship.seats>0&&await tx.enrollment.count({where:{internshipId:internship.id}})>=internship.seats)throw Object.assign(new Error("No internship seats are available"),{status:409});
+          await tx.enrollment.create({data:{userId:payment.student_id,internshipId:internship.id,startDate:new Date(),endDate:new Date(Date.now()+internship.durationMonths*30*86400000)}});
+          await tx.notification.create({data:{userId:payment.student_id,type:"APPLICATION",title:"Internship enrollment activated",body:`Payment verified for ${internship.title}. Your enrollment is active.`}});
+        }
         void app;
       });
     }
   }
-  } catch (activationError) {
-    // The Supabase payment row and legacy YDS enrollment are separate databases.
-    // Restore pending state if enrollment activation fails so admins can retry safely.
-    await db("academy_payments", `id=eq.${id(payment.id)}&status=eq.approved`, { method: "PATCH", body: JSON.stringify({ status: "pending", reviewed_by: null, reviewed_at: null, rejection_reason: null }) });
-    throw activationError;
-  }
-  res.json(updated);
+
+  // The Academy RPC locks the pending payment and commits its review plus Academy
+  // enrollment in one database transaction. Any database error is returned upstream.
+  const updated=await db<any[]>("rpc/academy_review_payment","",{method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify({p_payment_id:payment.id,p_status:b.status,p_reviewed_by:req.user!.id,p_rejection_reason:b.rejection_reason||null})});
+  if(!updated[0])return res.status(409).json({error:"Payment was already reviewed"});
+  res.json(updated[0]);
 }));
 academyAdminRouter.get("/internship-batches",asyncHandler(async(_req,res)=>res.json(await db("academy_internship_batches","select=*&order=created_at.desc"))));
 academyAdminRouter.post("/internship-batches",asyncHandler(async(req,res)=>{const b=z.object({title:text(180),description:text(10000),duration_days:z.number().int().min(1).max(730),price:z.number().min(0),starts_at:z.string().datetime().nullable().optional(),ends_at:z.string().datetime().nullable().optional(),published:z.boolean().default(false)}).parse(req.body);const r=await db<any[]>("academy_internship_batches","select=*",{method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify(b)});res.status(201).json(r[0]);}));
