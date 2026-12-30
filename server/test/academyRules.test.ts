@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { canAccessEnrolledItem, canAccessStorageKey, canReviewPayment, certificateEligible, ownsStorageKey, resolveChargeAmount, scoreQuiz, shouldActivateEnrollment } from "../src/academyRules";
+import { canAccessEnrolledItem, canAccessLessonContent, canAccessStorageKey, canReviewPayment, canUploadAcademyKind, certificateEligible, isAllowedAcademyMime, isValidAcademyFile, ownsStorageKey, publicLessonCurriculum, resolveChargeAmount, scoreQuiz, shouldActivateEnrollment } from "../src/academyRules";
 import { academySupabaseHeaders, createAcademySupabaseClient, isAcademyServiceKey } from "../src/academySupabase";
 
 test("course-specific amount takes precedence over the common FamPay amount", () => {
@@ -20,17 +20,41 @@ test("quiz score is calculated on the server from every submitted answer", () =>
 });
 
 test("private storage key ownership checks a path segment, not a substring", () => {
-  assert.equal(ownsStorageKey("academy/proof/student_1/abc", "student_1"), true);
-  assert.equal(ownsStorageKey("academy/proof/xstudent_1/abc", "student_1"), false);
-  assert.equal(ownsStorageKey("other/student_1/abc", "student_1"), false);
+  const ownKey = "academy/proof/student_1/11111111-1111-4111-8111-111111111111";
+  assert.equal(ownsStorageKey(ownKey, "student_1", "proof"), true);
+  assert.equal(ownsStorageKey("academy/proof/xstudent_1/11111111-1111-4111-8111-111111111111", "student_1"), false);
+  assert.equal(ownsStorageKey("academy/submission/student_1/11111111-1111-4111-8111-111111111111", "student_1", "proof"), false);
+  assert.equal(ownsStorageKey("other/student_1/11111111-1111-4111-8111-111111111111", "student_1"), false);
   assert.equal(ownsStorageKey("academy/proof/student_1/../other", "student_1"), false);
 });
 
 test("payment proof storage access is restricted to admins", () => {
-  assert.equal(canAccessStorageKey("academy/proof/student_1/file-1", "student_1", "INTERN"), false);
-  assert.equal(canAccessStorageKey("academy/proof/student_1/file-1", "admin_1", "ADMIN"), true);
-  assert.equal(canAccessStorageKey("academy/submission/student_1/file-1", "student_1", "INTERN"), true);
-  assert.equal(canAccessStorageKey("academy/submission/student_1/file-1", "student_2", "INTERN"), false);
+  assert.equal(canAccessStorageKey("academy/proof/student_1/11111111-1111-4111-8111-111111111111", "student_1", "INTERN"), false);
+  assert.equal(canAccessStorageKey("academy/proof/student_1/11111111-1111-4111-8111-111111111111", "admin_1", "ADMIN"), true);
+  assert.equal(canAccessStorageKey("academy/submission/student_1/11111111-1111-4111-8111-111111111111", "student_1", "INTERN"), true);
+  assert.equal(canAccessStorageKey("academy/submission/student_1/11111111-1111-4111-8111-111111111111", "student_2", "INTERN"), false);
+});
+
+test("students can upload only their proof and submission files; only admins can upload QR and thumbnails", () => {
+  assert.equal(canUploadAcademyKind("proof", "INTERN"), true);
+  assert.equal(canUploadAcademyKind("submission", "INTERN"), true);
+  assert.equal(canUploadAcademyKind("qr", "INTERN"), false);
+  assert.equal(canUploadAcademyKind("thumbnail", "INTERN"), false);
+  assert.equal(canUploadAcademyKind("material", "INTERN"), false);
+  assert.equal(canUploadAcademyKind("qr", "ADMIN"), true);
+  assert.equal(canUploadAcademyKind("thumbnail", "ADMIN"), true);
+  assert.equal(canUploadAcademyKind("material", "ADMIN"), true);
+  assert.equal(canUploadAcademyKind("unknown", "ADMIN"), false);
+});
+
+test("upload MIME allowlists and signatures reject spoofed file types", () => {
+  assert.equal(isAllowedAcademyMime("qr", "image/png"), true);
+  assert.equal(isAllowedAcademyMime("qr", "application/pdf"), false);
+  assert.equal(isAllowedAcademyMime("submission", "application/pdf"), true);
+  assert.equal(isAllowedAcademyMime("submission", "video/mp4"), false);
+  assert.equal(isValidAcademyFile("proof", "image/png", Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10])), true);
+  assert.equal(isValidAcademyFile("proof", "image/png", new TextEncoder().encode("not an image")), false);
+  assert.equal(isValidAcademyFile("submission", "text/plain", new TextEncoder().encode("valid notes")), true);
 });
 
 test("payment review is one-way from pending and rejection needs a reason", () => {
@@ -51,6 +75,24 @@ test("only active enrollments grant lesson access", () => {
   assert.equal(canAccessEnrolledItem("pending"), false);
   assert.equal(canAccessEnrolledItem("dropped"), false);
   assert.equal(canAccessEnrolledItem(undefined), false);
+});
+
+test("full lessons are available only to active enrollees and admins", () => {
+  assert.equal(canAccessLessonContent(undefined, undefined), false);
+  assert.equal(canAccessLessonContent("INTERN", undefined), false);
+  assert.equal(canAccessLessonContent("INTERN", "pending"), false);
+  assert.equal(canAccessLessonContent("INTERN", "rejected"), false);
+  assert.equal(canAccessLessonContent("INTERN", "active"), true);
+  assert.equal(canAccessLessonContent("ADMIN", undefined), true);
+});
+
+test("public curriculum serialization excludes lesson body, material, video and quiz answer keys", () => {
+  const safe = publicLessonCurriculum({ id: "lesson-1", title: "Intro", kind: "video", position: 1, duration_seconds: 60, body: "secret", material_key: "private/key", video_url: "https://private/video", quiz: [{ question: "q", answer: 1 }] });
+  assert.deepEqual(safe, { id: "lesson-1", title: "Intro", kind: "video", position: 1, duration_seconds: 60 });
+  assert.equal("body" in safe, false);
+  assert.equal("material_key" in safe, false);
+  assert.equal("video_url" in safe, false);
+  assert.equal("quiz" in safe, false);
 });
 
 test("certificate eligibility requires every lesson or task to be complete and at least one", () => {
@@ -131,5 +173,22 @@ test("private proof storage uses the service key and keeps proof objects server-
     assert.equal(headers.get("apikey"), "sb_secret_test");
     assert.equal(headers.has("authorization"), false);
   }
+});
+
+test("private storage metadata lookup checks exact object info and returns type and size", async () => {
+  let seenUrl = "";
+  let seenMethod = "";
+  let seenHeaders: Headers | undefined;
+  const client = createAcademySupabaseClient("https://academy-project.supabase.co", "sb_secret_test", async (input, init) => {
+    seenUrl = String(input);
+    seenMethod = String(init?.method || "GET");
+    seenHeaders = new Headers(init?.headers);
+    return new Response(JSON.stringify({ contentType: "application/pdf", size: 24 }), { status: 200, headers: { "Content-Type": "application/json" } });
+  });
+  assert.deepEqual(await client.storageObjectInfo("academy/submission/student_1/11111111-1111-4111-8111-111111111111"), { contentType: "application/pdf", size: 24 });
+  assert.equal(seenUrl, "https://academy-project.supabase.co/storage/v1/object/info/academy-private/academy/submission/student_1/11111111-1111-4111-8111-111111111111");
+  assert.equal(seenMethod, "GET");
+  assert.equal(seenHeaders?.get("apikey"), "sb_secret_test");
+  assert.equal(seenHeaders?.has("authorization"), false);
 });
 

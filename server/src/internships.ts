@@ -6,11 +6,20 @@ import { AuthedRequest, requireRole } from "./auth";
 import { pg, audit, dateOnly, todayUtc, addMonths } from "./util";
 import { hasVerifiedInternshipPayment } from "./academy";
 
+export function createInternshipRouters(deps: {
+  prismaClient?: typeof prisma;
+  paymentVerified?: typeof hasVerifiedInternshipPayment;
+  auditWriter?: typeof audit;
+} = {}) {
+const prismaClient = deps.prismaClient ?? prisma;
+const paymentVerified = deps.paymentVerified ?? hasVerifiedInternshipPayment;
+const auditWriter = deps.auditWriter ?? audit;
+
 // ---------- Public ----------
-export const publicInternships = Router();
+const publicInternships = Router();
 
 publicInternships.get("/internships", asyncHandler(async (_req, res) => {
-  const rows = await prisma.internship.findMany({
+  const rows = await prismaClient.internship.findMany({
     where: { isPublished: true }, orderBy: [{ category: "asc" }, { title: "asc" }],
     include: { _count: { select: { enrollments: true } } },
   });
@@ -18,7 +27,7 @@ publicInternships.get("/internships", asyncHandler(async (_req, res) => {
 }));
 
 publicInternships.get("/internships/:id", asyncHandler(async (req, res) => {
-  const row = await prisma.internship.findFirst({
+  const row = await prismaClient.internship.findFirst({
     where: { id: String(req.params.id), isPublished: true },
     include: { _count: { select: { enrollments: true } } },
   });
@@ -27,27 +36,27 @@ publicInternships.get("/internships/:id", asyncHandler(async (req, res) => {
 }));
 
 // ---------- Intern (mounted under /api/me, after requireAuth) ----------
-export const internMe = Router();
+const internMe = Router();
 internMe.use(requireRole("INTERN"));
 
 internMe.post("/applications", asyncHandler<AuthedRequest>(async (req, res) => {
   const b = z.object({ internshipId: z.string(), message: z.string().max(2000).optional() }).parse(req.body);
-  if (!(await hasVerifiedInternshipPayment(req.user!.id, b.internshipId))) return res.status(402).json({ error: "Verified Academy payment is required before an internship application can activate." });
-  const it = await prisma.internship.findFirst({ where: { id: b.internshipId, isPublished: true } });
+  if (!(await paymentVerified(req.user!.id, b.internshipId))) return res.status(402).json({ error: "Verified Academy payment is required before an internship application can activate." });
+  const it = await prismaClient.internship.findFirst({ where: { id: b.internshipId, isPublished: true } });
   if (!it) return res.status(404).json({ error: "Internship not found" });
-  const a = await prisma.application.create({ data: { userId: req.user!.id, internshipId: it.id, message: b.message } });
+  const a = await prismaClient.application.create({ data: { userId: req.user!.id, internshipId: it.id, message: b.message } });
   res.status(201).json(a);
 }));
 
 internMe.get("/applications", asyncHandler<AuthedRequest>(async (req, res) => {
-  res.json(await prisma.application.findMany({
+  res.json(await prismaClient.application.findMany({
     where: { userId: req.user!.id }, orderBy: { createdAt: "desc" },
     include: { internship: { select: { title: true, durationMonths: true, mode: true } } },
   }));
 }));
 
 internMe.get("/enrollments", asyncHandler<AuthedRequest>(async (req, res) => {
-  const rows = await prisma.enrollment.findMany({
+  const rows = await prismaClient.enrollment.findMany({
     where: { userId: req.user!.id }, orderBy: { createdAt: "desc" },
     include: { internship: { select: { title: true } }, mentor: { select: { name: true, email: true } },
       attendance: { select: { present: true } }, certificate: { select: { certificateId: true, revoked: true } } },
@@ -61,12 +70,12 @@ internMe.get("/enrollments", asyncHandler<AuthedRequest>(async (req, res) => {
 
 internMe.post("/progress", asyncHandler<AuthedRequest>(async (req, res) => {
   const b = z.object({ enrollmentId: z.string(), date: dateOnly.optional(), summary: z.string().min(5).max(3000) }).parse(req.body);
-  const en = await prisma.enrollment.findFirst({ where: { id: b.enrollmentId, userId: req.user!.id } });
+  const en = await prismaClient.enrollment.findFirst({ where: { id: b.enrollmentId, userId: req.user!.id } });
   if (!en) return res.status(404).json({ error: "Enrollment not found" });
   if (en.status !== "ACTIVE") return res.status(422).json({ error: "Enrollment is not active" });
   const date = b.date ?? todayUtc();
   if (date > todayUtc()) return res.status(422).json({ error: "Cannot submit progress for a future date" });
-  const row = await prisma.dailyProgress.upsert({
+  const row = await prismaClient.dailyProgress.upsert({
     where: { enrollmentId_date: { enrollmentId: en.id, date } },
     update: { summary: b.summary }, create: { enrollmentId: en.id, date, summary: b.summary },
   });
@@ -74,13 +83,13 @@ internMe.post("/progress", asyncHandler<AuthedRequest>(async (req, res) => {
 }));
 
 internMe.get("/progress/:enrollmentId", asyncHandler<AuthedRequest>(async (req, res) => {
-  const en = await prisma.enrollment.findFirst({ where: { id: String(req.params.enrollmentId), userId: req.user!.id } });
+  const en = await prismaClient.enrollment.findFirst({ where: { id: String(req.params.enrollmentId), userId: req.user!.id } });
   if (!en) return res.status(404).json({ error: "Enrollment not found" });
-  res.json(await prisma.dailyProgress.findMany({ where: { enrollmentId: en.id }, orderBy: { date: "desc" }, take: 100 }));
+  res.json(await prismaClient.dailyProgress.findMany({ where: { enrollmentId: en.id }, orderBy: { date: "desc" }, take: 100 }));
 }));
 
 // ---------- Admin (mounted under /api/admin, after auth + ADMIN role) ----------
-export const adminInternships = Router();
+const adminInternships = Router();
 
 const internshipSchema = z.object({
   title: z.string().min(3).max(150), category: z.string().min(2).max(100),
@@ -90,31 +99,31 @@ const internshipSchema = z.object({
 });
 
 adminInternships.get("/internships", asyncHandler(async (_req, res) => {
-  res.json(await prisma.internship.findMany({ orderBy: { createdAt: "desc" }, include: { _count: { select: { applications: true, enrollments: true } } } }));
+  res.json(await prismaClient.internship.findMany({ orderBy: { createdAt: "desc" }, include: { _count: { select: { applications: true, enrollments: true } } } }));
 }));
 adminInternships.post("/internships", asyncHandler<AuthedRequest>(async (req, res) => {
-  const row = await prisma.internship.create({ data: internshipSchema.parse(req.body) });
-  await audit(req.user!.id, "INTERNSHIP_CREATED", row.id);
+  const row = await prismaClient.internship.create({ data: internshipSchema.parse(req.body) });
+  await auditWriter(req.user!.id, "INTERNSHIP_CREATED", row.id);
   res.status(201).json(row);
 }));
 adminInternships.patch("/internships/:id", asyncHandler<AuthedRequest>(async (req, res) => {
-  const row = await prisma.internship.update({ where: { id: String(req.params.id) }, data: internshipSchema.partial().parse(req.body) });
-  await audit(req.user!.id, "INTERNSHIP_UPDATED", row.id);
+  const row = await prismaClient.internship.update({ where: { id: String(req.params.id) }, data: internshipSchema.partial().parse(req.body) });
+  await auditWriter(req.user!.id, "INTERNSHIP_UPDATED", row.id);
   res.json(row);
 }));
 adminInternships.delete("/internships/:id", asyncHandler<AuthedRequest>(async (req, res) => {
   const id = String(req.params.id);
-  if (await prisma.enrollment.count({ where: { internshipId: id } })) return res.status(409).json({ error: "Has enrollments; unpublish it instead" });
-  await prisma.internship.delete({ where: { id } });
-  await audit(req.user!.id, "INTERNSHIP_DELETED", id);
+  if (await prismaClient.enrollment.count({ where: { internshipId: id } })) return res.status(409).json({ error: "Has enrollments; unpublish it instead" });
+  await prismaClient.internship.delete({ where: { id } });
+  await auditWriter(req.user!.id, "INTERNSHIP_DELETED", id);
   res.json({ ok: true });
 }));
 
-adminInternships.get("/mentors", asyncHandler(async (_req, res) => { res.json(await prisma.mentor.findMany({ orderBy: { name: "asc" } })); }));
+adminInternships.get("/mentors", asyncHandler(async (_req, res) => { res.json(await prismaClient.mentor.findMany({ orderBy: { name: "asc" } })); }));
 adminInternships.post("/mentors", asyncHandler<AuthedRequest>(async (req, res) => {
   const b = z.object({ name: z.string().min(2).max(100), email: z.string().email() }).parse(req.body);
-  const m = await prisma.mentor.create({ data: { name: b.name, email: b.email.toLowerCase() } });
-  await audit(req.user!.id, "MENTOR_CREATED", m.id);
+  const m = await prismaClient.mentor.create({ data: { name: b.name, email: b.email.toLowerCase() } });
+  await auditWriter(req.user!.id, "MENTOR_CREATED", m.id);
   res.status(201).json(m);
 }));
 
@@ -123,9 +132,9 @@ adminInternships.get("/applications", asyncHandler(async (req, res) => {
   const status = z.enum(["PENDING", "APPROVED", "REJECTED"]).optional().parse(req.query.status || undefined);
   const where = status ? { status } : {};
   const [items, total] = await Promise.all([
-    prisma.application.findMany({ where, take, skip, orderBy: { createdAt: "desc" },
+    prismaClient.application.findMany({ where, take, skip, orderBy: { createdAt: "desc" },
       include: { user: { select: { email: true, profile: { select: { fullName: true, phone: true, college: true } } } }, internship: { select: { title: true, seats: true } } } }),
-    prisma.application.count({ where }),
+    prismaClient.application.count({ where }),
   ]);
   res.json({ items, total });
 }));
@@ -134,8 +143,8 @@ adminInternships.get("/applications", asyncHandler(async (req, res) => {
 adminInternships.patch("/applications/:id", asyncHandler<AuthedRequest>(async (req, res) => {
   const b = z.object({ status: z.enum(["APPROVED", "REJECTED"]), mentorId: z.string().optional(), startDate: dateOnly.optional() }).parse(req.body);
   const id = String(req.params.id);
-  if (b.status === "APPROVED") { const pending=await prisma.application.findUnique({where:{id},select:{userId:true,internshipId:true}}); if(pending && !(await hasVerifiedInternshipPayment(pending.userId,pending.internshipId))) return res.status(402).json({error:"Verified Academy payment is required before an internship can be approved."}); }
-  const result = await prisma.$transaction(async (tx) => {
+  if (b.status === "APPROVED") { const pending=await prismaClient.application.findUnique({where:{id},select:{userId:true,internshipId:true}}); if(pending && !(await paymentVerified(pending.userId,pending.internshipId))) return res.status(402).json({error:"Verified Academy payment is required before an internship can be approved."}); }
+  const result = await prismaClient.$transaction(async (tx) => {
     const app = await tx.application.findUnique({ where: { id }, include: { internship: true } });
     if (!app) return { code: 404, error: "Application not found" } as const;
     if (app.status !== "PENDING") return { code: 409, error: "Application already reviewed" } as const;
@@ -152,7 +161,7 @@ adminInternships.patch("/applications/:id", asyncHandler<AuthedRequest>(async (r
     return { code: 200, data: { status: "APPROVED", enrollmentId: en.id } } as const;
   });
   if ("error" in result) return res.status(result.code).json({ error: result.error });
-  await audit(req.user!.id, `APPLICATION_${b.status}`, id);
+  await auditWriter(req.user!.id, `APPLICATION_${b.status}`, id);
   res.json(result.data);
 }));
 
@@ -161,10 +170,10 @@ adminInternships.get("/enrollments", asyncHandler(async (req, res) => {
   const status = z.enum(["ACTIVE", "COMPLETED", "DROPPED"]).optional().parse(req.query.status || undefined);
   const where = status ? { status } : {};
   const [rows, total] = await Promise.all([
-    prisma.enrollment.findMany({ where, take, skip, orderBy: { createdAt: "desc" },
+    prismaClient.enrollment.findMany({ where, take, skip, orderBy: { createdAt: "desc" },
       include: { user: { select: { email: true, profile: { select: { fullName: true } } } }, internship: { select: { title: true } },
         mentor: { select: { name: true } }, attendance: { select: { present: true } }, progress: { select: { id: true } }, certificate: { select: { id: true, certificateId: true, revoked: true } } } }),
-    prisma.enrollment.count({ where }),
+    prismaClient.enrollment.count({ where }),
   ]);
   const items = rows.map((e) => {
     const t = e.attendance.length, p = e.attendance.filter((a) => a.present).length;
@@ -176,37 +185,46 @@ adminInternships.get("/enrollments", asyncHandler(async (req, res) => {
 
 adminInternships.patch("/enrollments/:id", asyncHandler<AuthedRequest>(async (req, res) => {
   const b = z.object({ status: z.enum(["ACTIVE", "COMPLETED", "DROPPED"]).optional(), mentorId: z.string().nullable().optional(), endDate: dateOnly.optional() }).parse(req.body);
-  const row = await prisma.enrollment.update({ where: { id: String(req.params.id) }, data: b });
-  await audit(req.user!.id, "ENROLLMENT_UPDATED", row.id);
+  const row = await prismaClient.enrollment.update({ where: { id: String(req.params.id) }, data: b });
+  await auditWriter(req.user!.id, "ENROLLMENT_UPDATED", row.id);
   res.json(row);
 }));
 
 adminInternships.get("/enrollments/:id/attendance", asyncHandler(async (req, res) => {
-  res.json(await prisma.attendance.findMany({ where: { enrollmentId: String(req.params.id) }, orderBy: { date: "desc" }, take: 400 }));
+  res.json(await prismaClient.attendance.findMany({ where: { enrollmentId: String(req.params.id) }, orderBy: { date: "desc" }, take: 400 }));
 }));
 adminInternships.post("/enrollments/:id/attendance", asyncHandler<AuthedRequest>(async (req, res) => {
   const b = z.object({ date: dateOnly, present: z.boolean() }).parse(req.body);
   const enrollmentId = String(req.params.id);
-  if (!(await prisma.enrollment.findUnique({ where: { id: enrollmentId } }))) return res.status(404).json({ error: "Enrollment not found" });
-  const row = await prisma.attendance.upsert({ where: { enrollmentId_date: { enrollmentId, date: b.date } }, update: { present: b.present }, create: { enrollmentId, date: b.date, present: b.present } });
+  if (!(await prismaClient.enrollment.findUnique({ where: { id: enrollmentId } }))) return res.status(404).json({ error: "Enrollment not found" });
+  const row = await prismaClient.attendance.upsert({ where: { enrollmentId_date: { enrollmentId, date: b.date } }, update: { present: b.present }, create: { enrollmentId, date: b.date, present: b.present } });
   res.status(201).json(row);
 }));
 adminInternships.get("/enrollments/:id/progress", asyncHandler(async (req, res) => {
-  res.json(await prisma.dailyProgress.findMany({ where: { enrollmentId: String(req.params.id) }, orderBy: { date: "desc" }, take: 200 }));
+  res.json(await prismaClient.dailyProgress.findMany({ where: { enrollmentId: String(req.params.id) }, orderBy: { date: "desc" }, take: 200 }));
 }));
 
 adminInternships.get("/certificates", asyncHandler(async (req, res) => {
   const { take, skip } = pg(req.query);
   const [items, total] = await Promise.all([
-    prisma.certificate.findMany({ take, skip, orderBy: { issuedAt: "desc" },
+    prismaClient.certificate.findMany({ take, skip, orderBy: { issuedAt: "desc" },
       include: { enrollment: { select: { user: { select: { email: true, profile: { select: { fullName: true } } } }, internship: { select: { title: true } } } } } }),
-    prisma.certificate.count(),
+    prismaClient.certificate.count(),
   ]);
   res.json({ items, total });
 }));
 adminInternships.post("/certificates/:id/revoke", asyncHandler<AuthedRequest>(async (req, res) => {
   const b = z.object({ reason: z.string().min(3).max(500) }).parse(req.body);
-  const row = await prisma.certificate.update({ where: { id: String(req.params.id) }, data: { revoked: true, revokedAt: new Date(), revokedReason: b.reason } });
-  await audit(req.user!.id, "CERT_REVOKED", row.certificateId);
+  const row = await prismaClient.certificate.update({ where: { id: String(req.params.id) }, data: { revoked: true, revokedAt: new Date(), revokedReason: b.reason } });
+  await auditWriter(req.user!.id, "CERT_REVOKED", row.certificateId);
   res.json(row);
 }));
+
+return { publicInternships, internMe, adminInternships };
+}
+
+const defaultInternshipRouters = createInternshipRouters();
+export const publicInternships = defaultInternshipRouters.publicInternships;
+export const internMe = defaultInternshipRouters.internMe;
+export const adminInternships = defaultInternshipRouters.adminInternships;
+
