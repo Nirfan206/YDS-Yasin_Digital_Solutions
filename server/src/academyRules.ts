@@ -13,20 +13,80 @@ export function scoreQuiz(questions: AcademyQuestion[], answers: number[]) {
   return Math.round((correct / questions.length) * 100);
 }
 
-export function ownsStorageKey(key: string, userId: string) {
-  const parts=key.split("/");
-  return parts.length===4 && parts[0]==="academy" && ["proof","material","submission","thumbnail","qr"].includes(parts[1]) && parts[2]===userId && /^[A-Za-z0-9-]+$/.test(parts[3]);
+const academyStorageKinds = ["proof", "material", "submission", "thumbnail", "qr"] as const;
+const storageObjectId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/** Keys are academy/<kind>/<YDS user id>/<server-generated UUID>. */
+export function ownsStorageKey(key: string, userId: string, expectedKind?: typeof academyStorageKinds[number]) {
+  const parts = key.split("/");
+  return parts.length === 4 && parts[0] === "academy" && academyStorageKinds.includes(parts[1] as any) &&
+    (!expectedKind || parts[1] === expectedKind) && parts[2] === userId &&
+    /^[A-Za-z0-9_-]{1,100}$/.test(parts[2]) && storageObjectId.test(parts[3]);
+}
+
+function isAcademyStorageKey(key: string) {
+  const parts = key.split("/");
+  return parts.length === 4 && parts[0] === "academy" && academyStorageKinds.includes(parts[1] as any) &&
+    /^[A-Za-z0-9_-]{1,100}$/.test(parts[2]) && storageObjectId.test(parts[3]);
+}
+
+export function canUploadAcademyKind(kind: string, role: string) {
+  if (!academyStorageKinds.includes(kind as any)) return false;
+  if (role === "ADMIN") return true;
+  return role === "INTERN" && (kind === "proof" || kind === "submission");
+}
+
+export function isAllowedAcademyMime(kind: string, mime: string) {
+  const allowed: Record<string, string[]> = {
+    proof: ["image/png", "image/jpeg", "image/webp"],
+    thumbnail: ["image/png", "image/jpeg", "image/webp"],
+    qr: ["image/png", "image/jpeg", "image/webp"],
+    material: ["application/pdf", "video/mp4", "video/webm"],
+    submission: ["application/pdf", "text/plain", "application/zip", "image/png", "image/jpeg"],
+  };
+  return allowed[kind]?.includes(mime) === true;
+}
+
+/** Check file signatures so a caller cannot pick an allowed MIME for arbitrary bytes. */
+export function isValidAcademyFile(kind: string, mime: string, data: Uint8Array) {
+  if (!isAllowedAcademyMime(kind, mime) || data.byteLength === 0) return false;
+  const starts = (...bytes: number[]) => bytes.every((byte, i) => data[i] === byte);
+  if (mime === "image/png") return starts(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a);
+  if (mime === "image/jpeg") return starts(0xff, 0xd8, 0xff);
+  if (mime === "image/webp") return data.length >= 12 && String.fromCharCode(...data.subarray(0, 4)) === "RIFF" && String.fromCharCode(...data.subarray(8, 12)) === "WEBP";
+  if (mime === "application/pdf") return String.fromCharCode(...data.subarray(0, 5)) === "%PDF-";
+  if (mime === "video/mp4") return data.length >= 12 && String.fromCharCode(...data.subarray(4, 8)) === "ftyp";
+  if (mime === "video/webm") return starts(0x1a, 0x45, 0xdf, 0xa3);
+  if (mime === "application/zip") return starts(0x50, 0x4b, 0x03, 0x04);
+  if (mime === "text/plain") {
+    try { return !new TextDecoder("utf-8", { fatal: true }).decode(data).includes("\0"); } catch { return false; }
+  }
+  return false;
 }
 
 export function canAccessStorageKey(key: string, userId: string, role: string) {
   const parts=key.split("/");
-  if(parts.length!==4||parts[0]!=="academy"||!["proof","material","submission","thumbnail","qr"].includes(parts[1])||!/^[A-Za-z0-9_-]+$/.test(parts[2])||!/^[A-Za-z0-9-]+$/.test(parts[3]))return false;
+  if (!isAcademyStorageKey(key)) return false;
   if(parts[1]==="proof")return role==="ADMIN";
   return role==="ADMIN"||(role==="INTERN"&&parts[2]===userId);
 }
 
 export function canAccessEnrolledItem(enrollmentStatus: string | undefined) {
   return enrollmentStatus === "active";
+}
+
+export function canAccessLessonContent(role: string | undefined, enrollmentStatus?: string) {
+  return role === "ADMIN" || canAccessEnrolledItem(enrollmentStatus);
+}
+
+export function publicLessonCurriculum(lesson: Record<string, any>) {
+  return {
+    id: lesson.id,
+    title: lesson.title,
+    kind: lesson.kind,
+    position: lesson.position,
+    duration_seconds: lesson.duration_seconds,
+  };
 }
 
 export function canReviewPayment(status: string, decision: "approved" | "rejected", reason?: string) {
@@ -42,3 +102,4 @@ export function certificateEligible(lessonCompleted: boolean[], internshipTasksA
   const internship = internshipTasksApproved.length > 0 && internshipTasksApproved.every(Boolean);
   return { course, internship };
 }
+
