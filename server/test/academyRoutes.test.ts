@@ -37,6 +37,12 @@ type FakeState = {
   taskSubmissions: any[];
   certificateEligible: boolean;
   certificates: any[];
+  courseRecord: any;
+  moduleRecord: any;
+  lessonRecord: any;
+  moduleOrder: string[];
+  lessonOrder: string[];
+  protectedLearningHistory: boolean;
 };
 
 function makeFixture() {
@@ -46,6 +52,10 @@ function makeFixture() {
     payment: initialPayment, payments: [initialPayment], famPayQrKey: null, rpcFailure: false, legacyClaimedBy: null,
     objectInfo: { contentType: "application/pdf", size: 128 },
     taskSubmissions: [], certificateEligible: false, certificates: [],
+    courseRecord: { ...course, learning_objectives: [], difficulty: "beginner", estimated_duration_minutes: 0, archived_at: null },
+    moduleRecord: { id: "module-1", course_id: course.id, title: "Module title", description: "Module description", position: 0, estimated_duration_minutes: 0, published: true, archived_at: null, lessons: [{ ...lesson, prerequisites: [], is_required: true, published: true, archived_at: null }] },
+    lessonRecord: { ...lesson, module_id: "module-1", position: 0, prerequisites: [], description: "Lesson summary", is_required: true, published: true, archived_at: null },
+    moduleOrder: [], lessonOrder: [], protectedLearningHistory: false,
   };
 
   const request: typeof fetch = async (input, init) => {
@@ -89,11 +99,26 @@ function makeFixture() {
         if (state.legacyClaimedBy === input.p_reviewed_by) state.legacyClaimedBy = null;
         return respond(null);
       }
-      if (table === "academy_courses" && method === "GET") return respond([course]);
-      if (table === "academy_courses" && method === "POST") return respond([{ ...JSON.parse(String(init?.body)), id: "course-new" }], 201);
-      if (table === "academy_lessons" && method === "POST") return respond([{ ...JSON.parse(String(init?.body)), id: "lesson-new" }], 201);
-      if (table === "academy_modules" && method === "GET") return respond([{ id: "module-1", title: "Module title", description: "Module description", position: 1, lessons: [lesson] }]);
-      if (table === "academy_lessons" && method === "GET") return respond([{ ...lesson }]);
+      if (table === "rpc/academy_reorder_modules" && method === "POST") { state.moduleOrder = JSON.parse(String(init?.body)).p_module_ids; return respond(null); }
+      if (table === "rpc/academy_reorder_lessons" && method === "POST") { state.lessonOrder = JSON.parse(String(init?.body)).p_lesson_ids; return respond(null); }
+      if (table === "academy_courses" && method === "GET") { const requestedId = new URLSearchParams(query).get("id")?.replace(/^eq\./, ""); if (query.includes("modules:academy_modules")) return respond([{ ...state.courseRecord, modules: [{ id: "module-later", position: 8, lessons: [{ id: "lesson-later", position: 5 }, { id: "lesson-first", position: 1 }] }, { id: "module-first", position: 1, lessons: [{ id: "lesson-first", position: 1 }] }] }]); return respond(!requestedId || requestedId === state.courseRecord.id || requestedId === course.id ? [state.courseRecord] : []); }
+      if (table === "academy_courses" && method === "POST") { state.courseRecord = { ...state.courseRecord, ...JSON.parse(String(init?.body)), id: "course-new" }; return respond([state.courseRecord], 201); }
+      if (table === "academy_courses" && method === "PATCH") { Object.assign(state.courseRecord, JSON.parse(String(init?.body))); return respond([state.courseRecord]); }
+      if (table === "academy_modules" && method === "GET") { const params = new URLSearchParams(query); const requestedId = params.get("id")?.replace(/^eq\./, ""); const requestedCourse = params.get("course_id")?.replace(/^eq\./, ""); return respond((!requestedId || requestedId === state.moduleRecord.id) && (!requestedCourse || requestedCourse === state.courseRecord.id || requestedCourse === course.id) ? [state.moduleRecord] : []); }
+      if (table === "academy_modules" && method === "POST") { state.moduleRecord = { ...state.moduleRecord, ...JSON.parse(String(init?.body)), id: "module-new" }; return respond([state.moduleRecord], 201); }
+      if (table === "academy_modules" && method === "PATCH") { Object.assign(state.moduleRecord, JSON.parse(String(init?.body))); return respond([state.moduleRecord]); }
+      if (table === "academy_lessons" && method === "POST") { state.lessonRecord = { ...state.lessonRecord, ...JSON.parse(String(init?.body)), id: "lesson-new" }; return respond([state.lessonRecord], 201); }
+      if (table === "academy_lessons" && method === "PATCH") { Object.assign(state.lessonRecord, JSON.parse(String(init?.body))); return respond([state.lessonRecord]); }
+      if (table === "academy_lessons" && method === "GET") {
+        if (query.includes("prerequisites=cs.")) return respond([]);
+        const params = new URLSearchParams(query); const requestedId = params.get("id")?.replace(/^eq\./, ""); const requestedModule = params.get("module_id")?.replace(/^eq\./, "");
+        if (requestedId && requestedId !== state.lessonRecord.id && requestedId !== lesson.id) return respond([]);
+        if (requestedModule && requestedModule !== state.moduleRecord.id) return respond([]);
+        return respond([{ ...state.lessonRecord, ...lesson, module: { course_id: course.id, published: true, archived_at: null } }]);
+      }
+      if (table === "academy_progress" && method === "GET") return respond(state.protectedLearningHistory ? [{ id: "progress-1" }] : []);
+      if (table === "academy_test_attempts" && method === "GET") return respond([]);
+      if (table === "academy_lesson_submissions" && method === "GET") return respond([]);
       if (table === "academy_enrollments" && method === "GET") {
         const owner = /student_id=eq\.([^&]+)/.exec(query)?.[1];
         if (query.includes("course:academy_courses")) return respond(owner && state.activeStudents.has(decodeURIComponent(owner)) ? [{ id: "enrollment-1", student_id: decodeURIComponent(owner), course_id: course.id, status: "active", created_at: "2026-01-01T00:00:00Z", course }] : []);
@@ -687,5 +712,82 @@ test("HTTP regression: existing YDS admin certificate issue and public verificat
   assert.equal(pdf.headers.get("content-type"), "application/pdf");
   const duplicate = await f.call("/api/admin/certificates", { role: "ADMIN", userId: adminId, method: "POST", body: { enrollmentId: "legacy-enrollment-1" } });
   assert.equal(duplicate.status, 409);
+});
+
+test("HTTP: admins can create and edit course metadata; students cannot manage courses", async (t) => {
+  const f = makeFixture(); t.after(f.close);
+  const body = { title: "New Course", slug: "new-course", description: "Course summary", category: "Engineering", price: 990, learning_objectives: ["Build a service"], difficulty: "intermediate", estimated_duration_minutes: 420 };
+  const denied = await f.call("/api/admin/academy/courses", { role: "INTERN", userId: studentId, method: "POST", body });
+  assert.equal(denied.status, 403);
+  const created = await f.call("/api/admin/academy/courses", { role: "ADMIN", userId: adminId, method: "POST", body });
+  assert.equal(created.status, 201);
+  const row = await created.json() as any;
+  assert.deepEqual(row.learning_objectives, ["Build a service"]);
+  const edited = await f.call(`/api/admin/academy/courses/${row.id}`, { role: "ADMIN", userId: adminId, method: "PATCH", body: { title: "Edited Course", published: true } });
+  assert.equal(edited.status, 200);
+  assert.equal((await edited.json() as any).title, "Edited Course");
+  assert.equal(f.state.courseRecord.published, true);
+});
+
+test("HTTP: admin course builder returns modules and lessons in persisted position order", async (t) => {
+  const f = makeFixture(); t.after(f.close);
+  const response = await f.call("/api/admin/academy/courses", { role: "ADMIN", userId: adminId });
+  assert.equal(response.status, 200);
+  const rows = await response.json() as any[];
+  assert.deepEqual(rows[0].modules.map((module: any) => module.id), ["module-first", "module-later"]);
+  assert.deepEqual(rows[0].modules[1].lessons.map((lesson: any) => lesson.id), ["lesson-first", "lesson-later"]);
+});
+
+test("HTTP: admins can create/edit modules and atomically persist module order", async (t) => {
+  const f = makeFixture(); t.after(f.close);
+  const created = await f.call(`/api/admin/academy/courses/${course.id}/modules`, { role: "ADMIN", userId: adminId, method: "POST", body: { title: "New module", description: "Intro", estimated_duration_minutes: 30, position: 0 } });
+  assert.equal(created.status, 201);
+  const moduleRow = await created.json() as any;
+  const edited = await f.call(`/api/admin/academy/courses/${course.id}/modules/${moduleRow.id}`, { role: "ADMIN", userId: adminId, method: "PATCH", body: { title: "Updated module", published: false } });
+  assert.equal(edited.status, 200);
+  const order = await f.call(`/api/admin/academy/courses/${course.id}/modules/order`, { role: "ADMIN", userId: adminId, method: "PUT", body: { module_ids: [uuid] } });
+  assert.equal(order.status, 200);
+  assert.deepEqual(f.state.moduleOrder, [uuid]);
+});
+
+test("HTTP: admins can create/edit lessons and persist lesson order", async (t) => {
+  const f = makeFixture(); t.after(f.close);
+  const path = `/api/admin/academy/courses/${course.id}/modules/module-1`;
+  const created = await f.call(`${path}/lessons`, { role: "ADMIN", userId: adminId, method: "POST", body: { title: "Intro", description: "Summary", kind: "text", body: "Keep existing content", position: 0, duration_seconds: 120, prerequisites: [], is_required: true, published: true, quiz: [] } });
+  assert.equal(created.status, 201);
+  const lessonRow = await created.json() as any;
+  const edited = await f.call(`${path}/lessons/${lessonRow.id}`, { role: "ADMIN", userId: adminId, method: "PATCH", body: { title: "Revised intro", body: "Preserved and edited", is_required: false } });
+  assert.equal(edited.status, 200);
+  assert.equal((await edited.json() as any).body, "Preserved and edited");
+  const order = await f.call(`${path}/lessons/order`, { role: "ADMIN", userId: adminId, method: "PUT", body: { lesson_ids: [uuid] } });
+  assert.equal(order.status, 200);
+  assert.deepEqual(f.state.lessonOrder, [uuid]);
+});
+
+test("HTTP: archive preserves course records and refuses module/lesson archival when student history exists", async (t) => {
+  const f = makeFixture(); t.after(f.close);
+  const archived = await f.call(`/api/admin/academy/courses/${course.id}/archive`, { role: "ADMIN", userId: adminId, method: "POST", body: {} });
+  assert.equal(archived.status, 200);
+  assert.ok((await archived.json() as any).archived_at);
+  assert.equal(f.state.courseRecord.published, false);
+  f.state.protectedLearningHistory = true;
+  const module = await f.call(`/api/admin/academy/courses/${course.id}/modules/module-1/archive`, { role: "ADMIN", userId: adminId, method: "POST", body: {} });
+  assert.equal(module.status, 409);
+  const lesson = await f.call(`/api/admin/academy/courses/${course.id}/modules/module-1/lessons/lesson-1/archive`, { role: "ADMIN", userId: adminId, method: "POST", body: {} });
+  assert.equal(lesson.status, 409);
+  assert.equal(f.state.lessonRecord.archived_at, null);
+});
+
+test("HTTP: unreferenced module and lesson can be archived without deleting their rows", async (t) => {
+  const f = makeFixture(); t.after(f.close);
+  const module = await f.call(`/api/admin/academy/courses/${course.id}/modules/module-1/archive`, { role: "ADMIN", userId: adminId, method: "POST", body: {} });
+  assert.equal(module.status, 200);
+  assert.ok((await module.json() as any).archived_at);
+  assert.equal(f.state.moduleRecord.title, "Module title");
+  f.state.moduleRecord.archived_at = null;
+  const lesson = await f.call(`/api/admin/academy/courses/${course.id}/modules/module-1/lessons/lesson-1/archive`, { role: "ADMIN", userId: adminId, method: "POST", body: {} });
+  assert.equal(lesson.status, 200);
+  assert.ok((await lesson.json() as any).archived_at);
+  assert.equal(f.state.lessonRecord.body, "PRIVATE LESSON BODY");
 });
 
