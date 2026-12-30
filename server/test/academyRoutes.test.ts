@@ -26,6 +26,7 @@ type FakeState = {
   famPayQrKey: string | null;
   payments: any[];
   rpcFailure: boolean;
+  legacyClaimedBy: string | null;
   objectInfo: { contentType: string; size: number } | null;
   enrollmentWrites: number;
   legacyEnrollmentWrites: number;
@@ -42,7 +43,7 @@ function makeFixture() {
   const initialPayment = { id: "payment-1", student_id: studentId, item_type: "course", item_id: course.id, amount: 500, status: "pending", transaction_reference: "UPI-12345", created_at: "2026-01-01T00:00:00Z", reviewed_at: null };
   const state: FakeState = {
     activeStudents: new Set(), activeInternshipStudents: new Set(), paymentStatus: "pending", enrollmentWrites: 0, legacyEnrollmentWrites: 0, notificationWrites: 0, storageWrites: 0, objectInfoReads: 0,
-    payment: initialPayment, payments: [initialPayment], famPayQrKey: null, rpcFailure: false,
+    payment: initialPayment, payments: [initialPayment], famPayQrKey: null, rpcFailure: false, legacyClaimedBy: null,
     objectInfo: { contentType: "application/pdf", size: 128 },
     taskSubmissions: [], certificateEligible: false, certificates: [],
   };
@@ -61,10 +62,12 @@ function makeFixture() {
         const input = JSON.parse(String(init?.body));
         const payment = state.payments.find((row) => row.id === input.p_payment_id && row.status === "pending");
         if (!payment) return respond([]);
+        if (payment.item_type === "internship" && payment.item_id === "legacy-internship-1" && input.p_status === "approved" && state.legacyClaimedBy !== input.p_reviewed_by) return respond([]);
         payment.status = input.p_status;
         payment.reviewed_by = input.p_reviewed_by;
         payment.reviewed_at = "2026-02-01T00:00:00Z";
         payment.rejection_reason = input.p_status === "rejected" ? input.p_rejection_reason : null;
+        state.legacyClaimedBy = null;
         state.payment = payment;
         state.paymentStatus = payment.status;
         if (input.p_status === "approved" && payment.item_type === "course") {
@@ -73,6 +76,18 @@ function makeFixture() {
         }
         if (input.p_status === "approved" && payment.item_type === "internship" && payment.item_id === "batch-1") state.activeInternshipStudents.add(payment.student_id);
         return respond([payment]);
+      }
+      if (table === "rpc/academy_claim_legacy_payment_approval" && method === "POST") {
+        const input = JSON.parse(String(init?.body));
+        const payment = state.payments.find((row) => row.id === input.p_payment_id && row.status === "pending" && row.item_type === "internship" && row.item_id === "legacy-internship-1");
+        if (!payment || state.legacyClaimedBy) return respond([]);
+        state.legacyClaimedBy = input.p_reviewed_by;
+        return respond([payment]);
+      }
+      if (table === "rpc/academy_release_legacy_payment_claim" && method === "POST") {
+        const input = JSON.parse(String(init?.body));
+        if (state.legacyClaimedBy === input.p_reviewed_by) state.legacyClaimedBy = null;
+        return respond(null);
       }
       if (table === "academy_courses" && method === "GET") return respond([course]);
       if (table === "academy_courses" && method === "POST") return respond([{ ...JSON.parse(String(init?.body)), id: "course-new" }], 201);
@@ -416,6 +431,23 @@ test("HTTP: legacy YDS internship payment sync is transactional and retry-safe",
   assert.equal(repeated.status, 404);
   assert.equal(f.state.legacyEnrollmentWrites, 1);
   assert.equal(f.state.notificationWrites, 1);
+});
+
+test("HTTP: legacy payment approval claim is released after a failed finalization", async (t) => {
+  const f = makeFixture(); t.after(f.close);
+  f.state.payment.item_type = "internship";
+  f.state.payment.item_id = "legacy-internship-1";
+  f.state.rpcFailure = true;
+  const failed = await f.call("/api/admin/academy/payments/payment-1", { role: "ADMIN", userId: adminId, method: "PATCH", body: { status: "approved" } });
+  assert.equal(failed.status, 500);
+  assert.equal(f.state.payment.status, "pending");
+  assert.equal(f.state.legacyClaimedBy, null);
+
+  f.state.rpcFailure = false;
+  const retried = await f.call("/api/admin/academy/payments/payment-1", { role: "ADMIN", userId: adminId, method: "PATCH", body: { status: "approved" } });
+  assert.equal(retried.status, 200);
+  assert.equal(f.state.payment.status, "approved");
+  assert.equal(f.state.legacyEnrollmentWrites, 1);
 });
 
 test("HTTP: Academy review failure leaves payment pending and enrollment inactive", async (t) => {
