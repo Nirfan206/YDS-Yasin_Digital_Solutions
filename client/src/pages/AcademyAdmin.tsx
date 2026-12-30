@@ -2265,7 +2265,7 @@ function CourseStudentPreview({
                       >
                         <FileText size={15} />
                         <span>{lesson.title}</span>
-                        <spacer />
+                        <div style={{ flex: 1 }} />
                         <Badge>{lesson.kind}</Badge>
                       </div>
                     ))}
