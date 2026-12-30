@@ -23,6 +23,7 @@ type FakeState = {
   activeStudents: Set<string>;
   activeInternshipStudents: Set<string>;
   paymentStatus: "pending" | "rejected" | "approved";
+  famPayQrKey: string | null;
   objectInfo: { contentType: string; size: number } | null;
   enrollmentWrites: number;
   storageWrites: number;
@@ -36,7 +37,7 @@ type FakeState = {
 function makeFixture() {
   const state: FakeState = {
     activeStudents: new Set(), activeInternshipStudents: new Set(), paymentStatus: "pending", enrollmentWrites: 0, storageWrites: 0, objectInfoReads: 0,
-    payment: { id: "payment-1", student_id: studentId, item_type: "course", item_id: course.id, amount: 500, status: "pending", transaction_reference: "UPI-12345" },
+    payment: { id: "payment-1", student_id: studentId, item_type: "course", item_id: course.id, amount: 500, status: "pending", transaction_reference: "UPI-12345" }, famPayQrKey: null,
     objectInfo: { contentType: "application/pdf", size: 128 },
     taskSubmissions: [], certificateEligible: false, certificates: [],
   };
@@ -71,7 +72,7 @@ function makeFixture() {
         state.paymentStatus = state.payment.status;
         return respond([state.payment]);
       }
-      if (table === "academy_settings" && method === "GET") return respond([{ payment_amount_fampay_qr: 500, fam_pay_qr_key: null }]);
+      if (table === "academy_settings" && method === "GET") return respond([{ payment_amount_fampay_qr: 500, fam_pay_qr_key: state.famPayQrKey }]);
       if (table === "academy_lesson_submissions" && method === "POST") return respond([{ id: "submission-1", ...JSON.parse(String(init?.body)) }], 201);
       if (table === "academy_internship_tasks" && method === "GET") {
         const taskId = new URLSearchParams(query).get("id")?.replace(/^eq\./, "");
@@ -232,6 +233,20 @@ test("HTTP: public course detail omits lesson body, video, private key and quiz 
   assert.equal(payload.modules[0].lessons[0].title, lesson.title);
   const serialized = JSON.stringify(payload);
   for (const secret of [lesson.body, lesson.video_url, lesson.material_key, "Protected question", '"answer"']) assert.equal(serialized.includes(secret), false, `public response exposed ${secret}`);
+});
+
+test("HTTP: payment info returns an absolute Academy Storage QR URL and handles missing configuration", async (t) => {
+  const f = makeFixture(); t.after(f.close);
+  const missing = await f.call(`/api/academy/payment-info?item_type=course&item_id=${course.id}`);
+  assert.equal(missing.status, 200);
+  assert.equal((await missing.json() as any).qr_url, null);
+
+  f.state.famPayQrKey = `academy/qr/${adminId}/${uuid}`;
+  const configured = await f.call(`/api/academy/payment-info?item_type=course&item_id=${course.id}`);
+  assert.equal(configured.status, 200);
+  const payload = await configured.json() as any;
+  assert.equal(payload.amount, course.price);
+  assert.equal(payload.qr_url, "https://academy-test.supabase.co/storage/v1/object/sign/private-test");
 });
 
 test("HTTP: unauthenticated students and pending/rejected payments cannot read a full lesson", async (t) => {

@@ -31,6 +31,13 @@ const storage = academySupabase.storage;
 const storageObjectExists = academySupabase.storageObjectExists;
 const storageObjectInfo = academySupabase.storageObjectInfo;
 const id = (s: string) => encodeURIComponent(s);
+const absoluteAcademyStorageUrl = (signedUrl: string) => {
+  if (/^https?:\/\//i.test(signedUrl)) return signedUrl;
+  const path = signedUrl.startsWith("/storage/v1/")
+    ? signedUrl
+    : `/storage/v1${signedUrl.startsWith("/") ? signedUrl : `/${signedUrl}`}`;
+  return `${url!.replace(/\/+$/, "")}${path}`;
+};
 const hasVerifiedInternshipPayment = async (studentId: string, internshipId: string) => (await db<any[]>("academy_payments", `select=id&student_id=eq.${id(studentId)}&item_type=eq.internship&item_id=eq.${id(internshipId)}&status=eq.approved&limit=1`)).length > 0;
 const academyRouter = Router();
 academyRouter.get("/health", (_req, res) => res.json({ configured }));
@@ -41,7 +48,10 @@ academyRouter.get("/payment-info", asyncHandler(async (req, res) => {
   let amount=Number(s.payment_amount_fampay_qr||0);
   if(kind&&itemId){let item:any=kind==="course"?(await db<any[]>("academy_courses",`select=id,price,published&id=eq.${id(itemId)}`))[0]:(await db<any[]>("academy_internship_batches",`select=id,price,published&id=eq.${id(itemId)}`).catch(()=>[]))[0];if(!item&&kind==="internship"){const legacy=await prismaClient.internship.findFirst({where:{id:itemId,isPublished:true},select:{id:true}});if(legacy)item={price:0,published:true};}if(!item?.published)return res.status(404).json({error:"Published item not found"});amount=resolveChargeAmount(item.price,s.payment_amount_fampay_qr);}
   let qrUrl = null;
-  if (s.fam_pay_qr_key) qrUrl = (await storage(`/object/sign/academy-private/${s.fam_pay_qr_key}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ expiresIn: 300 }) })).signedURL;
+  if (s.fam_pay_qr_key) {
+    const result = await storage(`/object/sign/academy-private/${s.fam_pay_qr_key}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ expiresIn: 300 }) });
+    qrUrl = absoluteAcademyStorageUrl(result.signedURL);
+  }
   res.json({ amount: amount || null, qr_url: qrUrl });
 }));
 academyRouter.get("/certificates/verify/:number", asyncHandler(async (req,res)=>{const c=(await db<any[]>("academy_certificates",`select=certificate_number,student_name,item_title,issued_at,revoked&certificate_number=eq.${id(String(req.params.number))}&limit=1`))[0];if(!c||c.revoked)return res.json({valid:false});res.json({valid:true,certificate_number:c.certificate_number,student_name:c.student_name,item_title:c.item_title,issued_at:c.issued_at});}));

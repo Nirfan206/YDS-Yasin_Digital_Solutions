@@ -1,4 +1,4 @@
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, fmtDate, getToken, apiUrl } from "../api";
 import { useAuth } from "../auth";
@@ -14,6 +14,9 @@ async function upload(file: File, kind: string, context = "") {
 
 export function PaymentForm({ itemType, itemId, done }: { itemType: "course" | "internship"; itemId: string; done?: () => void }) {
   const toast = useToast(); const info = useLoad(() => api<any>(`/academy/payment-info?item_type=${itemType}&item_id=${encodeURIComponent(itemId)}`), [itemType,itemId]); const [busy, setBusy] = useState(false);
+  const [qrImageFailed, setQrImageFailed] = useState(false);
+  const qrUrl = info.data?.qr_url;
+  useEffect(() => setQrImageFailed(false), [qrUrl]);
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault(); const f=e.currentTarget; const data=new FormData(f); const file=data.get("proof") as File;
     if (!file?.size) { toast("Choose a payment screenshot", "err"); return; }
@@ -23,7 +26,7 @@ export function PaymentForm({ itemType, itemId, done }: { itemType: "course" | "
   }
   return <div className="card" style={{marginTop:16}}><h3>Pay by FamPay QR</h3>
     {info.loading ? <Loading/> : info.error ? <ErrorBox text={info.error}/> : <>
-      {info.data?.qr_url ? <img src={info.data.qr_url} alt="YDS Academy FamPay payment QR" style={{width:220,maxWidth:"100%",borderRadius:12}}/> : <p className="muted">Payment QR has not been configured by the Academy administrator yet.</p>}
+      {qrUrl && !qrImageFailed ? <img key={qrUrl} src={qrUrl} alt="YDS Academy FamPay payment QR" onError={() => setQrImageFailed(true)} style={{width:"min(100%, 320px)",maxWidth:"100%",height:"auto",aspectRatio:"1 / 1",objectFit:"contain",boxSizing:"border-box",padding:8,background:"#fff",borderRadius:12}}/> : <p className="muted" role="status">{qrImageFailed ? "The configured FamPay QR could not be loaded. Please contact the Academy administrator before making a payment." : "Payment QR has not been configured by the Academy administrator yet."}</p>}
       <p className="muted">Pay the amount shown for this item: {info.data?.amount ? `₹${info.data.amount}` : "not configured"}. The server checks the configured amount again when you submit.</p>
       <form className="f" onSubmit={submit}><label className="l">Transaction reference<input name="reference" required minLength={4} maxLength={120}/></label><label className="l">Payment screenshot<input name="proof" type="file" accept="image/png,image/jpeg,image/webp" required/></label><button className="btn primary" disabled={busy}>{busy?"Submitting…":"Submit payment for review"}</button></form>
     </>}
