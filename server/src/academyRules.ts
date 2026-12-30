@@ -83,9 +83,12 @@ export function publicLessonCurriculum(lesson: Record<string, any>) {
   return {
     id: lesson.id,
     title: lesson.title,
+    description: lesson.description || "",
     kind: lesson.kind,
     position: lesson.position,
     duration_seconds: lesson.duration_seconds,
+    prerequisites: Array.isArray(lesson.prerequisites) ? lesson.prerequisites : [],
+    is_required: lesson.is_required !== false,
   };
 }
 

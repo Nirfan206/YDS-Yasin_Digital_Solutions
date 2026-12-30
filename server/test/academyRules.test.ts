@@ -88,7 +88,7 @@ test("full lessons are available only to active enrollees and admins", () => {
 
 test("public curriculum serialization excludes lesson body, material, video and quiz answer keys", () => {
   const safe = publicLessonCurriculum({ id: "lesson-1", title: "Intro", kind: "video", position: 1, duration_seconds: 60, body: "secret", material_key: "private/key", video_url: "https://private/video", quiz: [{ question: "q", answer: 1 }] });
-  assert.deepEqual(safe, { id: "lesson-1", title: "Intro", kind: "video", position: 1, duration_seconds: 60 });
+  assert.deepEqual(safe, { id: "lesson-1", title: "Intro", description: "", kind: "video", position: 1, duration_seconds: 60, prerequisites: [], is_required: true });
   assert.equal("body" in safe, false);
   assert.equal("material_key" in safe, false);
   assert.equal("video_url" in safe, false);
