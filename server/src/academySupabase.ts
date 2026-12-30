@@ -69,6 +69,21 @@ export function createAcademySupabaseClient(
     return response.ok;
   }
 
-  return { configured, db, storage, storageObjectExists };
+  async function storageObjectInfo(storageKey: string): Promise<{ contentType: string | null; size: number | null } | null> {
+    requireConfigured();
+    const response = await request(`${url}/storage/v1/object/info/academy-private/${storageKey}`, {
+      method: "GET",
+      headers: academySupabaseHeaders(key!),
+    });
+    if (!response.ok) return null;
+    const body = await response.json().catch(() => null) as any;
+    const size = typeof body?.size === "number" ? body.size : Number(body?.size);
+    return {
+      contentType: typeof body?.contentType === "string" ? body.contentType : null,
+      size: size !== null && Number.isSafeInteger(size) && size >= 0 ? size : null,
+    };
+  }
+
+  return { configured, db, storage, storageObjectExists, storageObjectInfo };
 }
 
