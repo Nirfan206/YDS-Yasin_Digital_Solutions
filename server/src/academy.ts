@@ -105,7 +105,7 @@ academyRouter.get("/me", asyncHandler<AuthedRequest>(async (req, res) => {
     pending_count: payments.filter((payment: any) => payment.status === "pending").length,
     approved_count: payments.filter((payment: any) => payment.status === "approved").length,
     rejected_count: payments.filter((payment: any) => payment.status === "rejected").length,
-    approved_amount: payments.filter((payment: any) => payment.status === "approved").reduce((total: number, payment: any) => total + Number(payment.amount || 0), 0),
+    approved_amount: payments.filter((payment: any) => payment.status === "approved").reduce((total: number, payment: any) => total + Math.round(Number(payment.amount || 0) * 100), 0) / 100,
   };
   res.json({ payments: paymentHistory, payment_summary: paymentSummary, courses, internships: internshipApps, certificates });
 }));
