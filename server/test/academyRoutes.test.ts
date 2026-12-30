@@ -24,8 +24,12 @@ type FakeState = {
   activeInternshipStudents: Set<string>;
   paymentStatus: "pending" | "rejected" | "approved";
   famPayQrKey: string | null;
+  payments: any[];
+  rpcFailure: boolean;
   objectInfo: { contentType: string; size: number } | null;
   enrollmentWrites: number;
+  legacyEnrollmentWrites: number;
+  notificationWrites: number;
   storageWrites: number;
   objectInfoReads: number;
   payment: any;
@@ -35,9 +39,10 @@ type FakeState = {
 };
 
 function makeFixture() {
+  const initialPayment = { id: "payment-1", student_id: studentId, item_type: "course", item_id: course.id, amount: 500, status: "pending", transaction_reference: "UPI-12345", created_at: "2026-01-01T00:00:00Z", reviewed_at: null };
   const state: FakeState = {
-    activeStudents: new Set(), activeInternshipStudents: new Set(), paymentStatus: "pending", enrollmentWrites: 0, storageWrites: 0, objectInfoReads: 0,
-    payment: { id: "payment-1", student_id: studentId, item_type: "course", item_id: course.id, amount: 500, status: "pending", transaction_reference: "UPI-12345" }, famPayQrKey: null,
+    activeStudents: new Set(), activeInternshipStudents: new Set(), paymentStatus: "pending", enrollmentWrites: 0, legacyEnrollmentWrites: 0, notificationWrites: 0, storageWrites: 0, objectInfoReads: 0,
+    payment: initialPayment, payments: [initialPayment], famPayQrKey: null, rpcFailure: false,
     objectInfo: { contentType: "application/pdf", size: 128 },
     taskSubmissions: [], certificateEligible: false, certificates: [],
   };
@@ -51,6 +56,24 @@ function makeFixture() {
     if (path.startsWith("/rest/v1/")) {
       const table = path.slice("/rest/v1/".length);
       const query = parsed.search;
+      if (table === "rpc/academy_review_payment" && method === "POST") {
+        if (state.rpcFailure) return respond({ message: "review RPC unavailable" }, 500);
+        const input = JSON.parse(String(init?.body));
+        const payment = state.payments.find((row) => row.id === input.p_payment_id && row.status === "pending");
+        if (!payment) return respond([]);
+        payment.status = input.p_status;
+        payment.reviewed_by = input.p_reviewed_by;
+        payment.reviewed_at = "2026-02-01T00:00:00Z";
+        payment.rejection_reason = input.p_status === "rejected" ? input.p_rejection_reason : null;
+        state.payment = payment;
+        state.paymentStatus = payment.status;
+        if (input.p_status === "approved" && payment.item_type === "course") {
+          state.enrollmentWrites++;
+          state.activeStudents.add(payment.student_id);
+        }
+        if (input.p_status === "approved" && payment.item_type === "internship" && payment.item_id === "batch-1") state.activeInternshipStudents.add(payment.student_id);
+        return respond([payment]);
+      }
       if (table === "academy_courses" && method === "GET") return respond([course]);
       if (table === "academy_courses" && method === "POST") return respond([{ ...JSON.parse(String(init?.body)), id: "course-new" }], 201);
       if (table === "academy_lessons" && method === "POST") return respond([{ ...JSON.parse(String(init?.body)), id: "lesson-new" }], 201);
@@ -58,6 +81,7 @@ function makeFixture() {
       if (table === "academy_lessons" && method === "GET") return respond([{ ...lesson }]);
       if (table === "academy_enrollments" && method === "GET") {
         const owner = /student_id=eq\.([^&]+)/.exec(query)?.[1];
+        if (query.includes("course:academy_courses")) return respond(owner && state.activeStudents.has(decodeURIComponent(owner)) ? [{ id: "enrollment-1", student_id: decodeURIComponent(owner), course_id: course.id, status: "active", created_at: "2026-01-01T00:00:00Z", course }] : []);
         return respond(owner && state.paymentStatus === "approved" && state.activeStudents.has(decodeURIComponent(owner)) ? [{ id: "enrollment-1" }] : []);
       }
       if (table === "academy_enrollments" && method === "POST") {
@@ -66,17 +90,45 @@ function makeFixture() {
         state.activeStudents.add(enrollment.student_id);
         return respond([]);
       }
-      if (table === "academy_payments" && method === "GET") return respond([state.payment]);
+      if (table === "academy_payments" && method === "GET") {
+        let rows = [...state.payments];
+        const params = new URLSearchParams(query);
+        const owner = params.get("student_id")?.replace(/^eq\./, "");
+        const status = params.get("status");
+        if (owner) rows = rows.filter((row) => row.student_id === decodeURIComponent(owner));
+        if (status?.startsWith("eq.")) rows = rows.filter((row) => row.status === status.slice(3));
+        if (status?.startsWith("in.")) {
+          const allowed = status.slice(3).replace(/[()]/g, "").split(",");
+          rows = rows.filter((row) => allowed.includes(row.status));
+        }
+        rows.sort((left, right) => String(right.created_at).localeCompare(String(left.created_at)));
+        return respond(rows);
+      }
       if (table === "academy_payments" && method === "PATCH") {
         state.payment = { ...state.payment, ...JSON.parse(String(init?.body)) };
         state.paymentStatus = state.payment.status;
+        const index = state.payments.findIndex((row) => row.id === state.payment.id);
+        if (index >= 0) state.payments[index] = state.payment;
         return respond([state.payment]);
+      }
+      if (table === "academy_payments" && method === "POST") {
+        const body = JSON.parse(String(init?.body));
+        if (state.payments.some((row) => row.transaction_reference === body.transaction_reference)) return respond({ message: "duplicate transaction reference" }, 409);
+        if (state.payments.some((row) => row.student_id === body.student_id && row.item_type === body.item_type && row.item_id === body.item_id && row.status === "pending")) return respond({ message: "pending payment exists" }, 409);
+        const row = { ...body, id: `payment-${state.payments.length + 1}`, created_at: "2026-02-01T00:00:00Z", reviewed_at: null };
+        state.payments.push(row);
+        state.payment = row;
+        return respond([row], 201);
       }
       if (table === "academy_settings" && method === "GET") return respond([{ payment_amount_fampay_qr: 500, fam_pay_qr_key: state.famPayQrKey }]);
       if (table === "academy_lesson_submissions" && method === "POST") return respond([{ id: "submission-1", ...JSON.parse(String(init?.body)) }], 201);
       if (table === "academy_internship_tasks" && method === "GET") {
         const taskId = new URLSearchParams(query).get("id")?.replace(/^eq\./, "");
         return respond(taskId === "task-1" || taskId === "task-2" ? [{ id: taskId, batch_id: "batch-1", title: taskId }] : []);
+      }
+      if (table === "academy_internship_batches" && method === "GET") {
+        const batchId = new URLSearchParams(query).get("id")?.replace(/^eq\./, "");
+        return respond(batchId === "batch-1" ? [{ id: "batch-1", title: "Internship Batch", price: 500, published: true, duration_days: 30 }] : []);
       }
       if (table === "academy_internship_enrollments" && method === "GET") {
         const owner = new URLSearchParams(query).get("student_id")?.replace(/^eq\./, "");
@@ -137,7 +189,25 @@ function makeFixture() {
     req.user = { id, role };
     next();
   };
-  const prismaClient = { userProfile: { findUnique: async () => ({ fullName: "Test Student" }) } };
+  const legacyEnrollmentIds = new Set<string>();
+  const legacyInternship = { id: "legacy-internship-1", title: "Legacy YDS Internship", isPublished: true, seats: 0, durationMonths: 3 };
+  const prismaClient: any = {
+    userProfile: { findUnique: async () => ({ fullName: "Test Student" }) },
+    internship: { findFirst: async ({ where }: any) => where.id === legacyInternship.id && (!where.isPublished || legacyInternship.isPublished) ? legacyInternship : null },
+    enrollment: {
+      findUnique: async ({ where }: any) => legacyEnrollmentIds.has(`${where.userId_internshipId.userId}:${where.userId_internshipId.internshipId}`) ? { id: "legacy-enrollment-1" } : null,
+      count: async () => legacyEnrollmentIds.size,
+    },
+    $transaction: async (fn: any) => fn({
+      application: { upsert: async () => ({ id: "legacy-application-1" }) },
+      enrollment: {
+        findUnique: async ({ where }: any) => legacyEnrollmentIds.has(`${where.userId_internshipId.userId}:${where.userId_internshipId.internshipId}`) ? { id: "legacy-enrollment-1" } : null,
+        count: async () => legacyEnrollmentIds.size,
+        create: async ({ data }: any) => { legacyEnrollmentIds.add(`${data.userId}:${data.internshipId}`); state.legacyEnrollmentWrites++; return { id: "legacy-enrollment-1" }; },
+      },
+      notification: { create: async () => { state.notificationWrites++; return { id: "notification-1" }; } },
+    }),
+  };
   const routers = createAcademyRouters({ supabase, authenticate: authenticate as any, url: "https://academy-test.supabase.co", prismaClient: prismaClient as any });
   const app = express();
   app.use(express.json());
@@ -249,6 +319,115 @@ test("HTTP: payment info returns an absolute Academy Storage QR URL and handles 
   assert.equal(payload.qr_url, "https://academy-test.supabase.co/storage/v1/object/sign/private-test");
 });
 
+test("HTTP: payment submission creates pending history without exposing the private proof key", async (t) => {
+  const f = makeFixture(); t.after(f.close);
+  f.state.payments.length = 0;
+  const response = await f.call("/api/academy/payments", { role: "INTERN", userId: studentId, method: "POST", body: { item_type: "course", item_id: course.id, transaction_reference: "UPI-NEW-100", proof_key: `academy/proof/${studentId}/${uuid}` } });
+  assert.equal(response.status, 201);
+  const submitted = await response.json() as any;
+  assert.equal(submitted.status, "pending");
+  assert.equal(submitted.amount, course.price);
+  assert.equal("proof_key" in submitted, false);
+
+  const dashboard = await f.call("/api/academy/me", { role: "INTERN", userId: studentId });
+  const result = await dashboard.json() as any;
+  assert.equal(dashboard.status, 200);
+  assert.equal(result.payments[0].status, "pending");
+  assert.equal(result.payments[0].transaction_reference, "UPI-NEW-100");
+  assert.equal(result.payments[0].item_title, course.title);
+  assert.equal(result.payment_summary.pending_count, 1);
+  assert.equal(result.payment_summary.approved_amount, 0);
+  assert.equal("proof_key" in result.payments[0], false);
+});
+
+test("HTTP: pending payment blocks another submission, but rejected history allows a new attempt", async (t) => {
+  const f = makeFixture(); t.after(f.close);
+  const body = { item_type: "course", item_id: course.id, transaction_reference: "UPI-NEW-200", proof_key: `academy/proof/${studentId}/${uuid}` };
+  const duplicate = await f.call("/api/academy/payments", { role: "INTERN", userId: studentId, method: "POST", body });
+  assert.equal(duplicate.status, 409);
+
+  f.state.payment.status = "rejected";
+  f.state.payment.rejection_reason = "Screenshot did not match the transaction";
+  f.state.payment.reviewed_at = "2026-02-01T00:00:00Z";
+  const retry = await f.call("/api/academy/payments", { role: "INTERN", userId: studentId, method: "POST", body });
+  assert.equal(retry.status, 201);
+  const history = await f.call("/api/academy/me", { role: "INTERN", userId: studentId });
+  const rows = (await history.json() as any).payments;
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].status, "pending");
+  assert.equal(rows[1].status, "rejected");
+  assert.equal(rows[1].rejection_reason, "Screenshot did not match the transaction");
+});
+
+test("HTTP: payment history is scoped to the authenticated student and totals only approved amounts", async (t) => {
+  const f = makeFixture(); t.after(f.close);
+  f.state.payments.push(
+    { id: "payment-approved", student_id: studentId, item_type: "course", item_id: course.id, amount: 499, status: "approved", transaction_reference: "UPI-APPROVED-1", created_at: "2026-02-03T00:00:00Z", reviewed_at: "2026-02-04T00:00:00Z" },
+    { id: "payment-rejected", student_id: studentId, item_type: "course", item_id: course.id, amount: 300, status: "rejected", transaction_reference: "UPI-REJECTED-1", created_at: "2026-02-02T00:00:00Z", reviewed_at: "2026-02-02T12:00:00Z", rejection_reason: "Invalid reference" },
+    { id: "payment-other-student", student_id: otherStudentId, item_type: "course", item_id: course.id, amount: 900, status: "approved", transaction_reference: "UPI-OTHER-1", created_at: "2026-02-05T00:00:00Z", reviewed_at: "2026-02-05T12:00:00Z" },
+  );
+  const response = await f.call("/api/academy/me", { role: "INTERN", userId: studentId });
+  const result = await response.json() as any;
+  assert.equal(response.status, 200);
+  assert.equal(result.payments.length, 3);
+  assert.equal(result.payments.some((payment: any) => payment.student_id === otherStudentId || payment.transaction_reference === "UPI-OTHER-1"), false);
+  assert.equal(result.payment_summary.pending_count, 1);
+  assert.equal(result.payment_summary.approved_count, 1);
+  assert.equal(result.payment_summary.rejected_count, 1);
+  assert.equal(result.payment_summary.approved_amount, 499);
+  assert.equal(result.payments[0].created_at, "2026-02-03T00:00:00Z");
+});
+
+test("HTTP: admin payment history filters statuses and records rejection with a reason", async (t) => {
+  const f = makeFixture(); t.after(f.close);
+  const denied = await f.call("/api/admin/academy/payments?status=all", { role: "INTERN", userId: studentId });
+  assert.equal(denied.status, 403);
+  const missingReason = await f.call("/api/admin/academy/payments/payment-1", { role: "ADMIN", userId: adminId, method: "PATCH", body: { status: "rejected" } });
+  assert.equal(missingReason.status, 422);
+  const rejected = await f.call("/api/admin/academy/payments/payment-1", { role: "ADMIN", userId: adminId, method: "PATCH", body: { status: "rejected", rejection_reason: "Reference not found" } });
+  assert.equal(rejected.status, 200);
+  assert.equal((await rejected.json() as any).rejection_reason, "Reference not found");
+  const all = await f.call("/api/admin/academy/payments?status=all", { role: "ADMIN", userId: adminId });
+  assert.equal(all.status, 200);
+  assert.equal((await all.json() as any[])[0].status, "rejected");
+  assert.equal(f.state.enrollmentWrites, 0);
+});
+
+test("HTTP: Academy internship payment approval activates the matching batch enrollment", async (t) => {
+  const f = makeFixture(); t.after(f.close);
+  f.state.payment.item_type = "internship";
+  f.state.payment.item_id = "batch-1";
+  const response = await f.call("/api/admin/academy/payments/payment-1", { role: "ADMIN", userId: adminId, method: "PATCH", body: { status: "approved" } });
+  assert.equal(response.status, 200);
+  assert.equal(f.state.activeInternshipStudents.has(studentId), true);
+  assert.equal(f.state.payment.status, "approved");
+});
+
+test("HTTP: legacy YDS internship payment sync is transactional and retry-safe", async (t) => {
+  const f = makeFixture(); t.after(f.close);
+  f.state.payment.item_type = "internship";
+  f.state.payment.item_id = "legacy-internship-1";
+  const first = await f.call("/api/admin/academy/payments/payment-1", { role: "ADMIN", userId: adminId, method: "PATCH", body: { status: "approved" } });
+  assert.equal(first.status, 200);
+  assert.equal(f.state.payment.status, "approved");
+  assert.equal(f.state.legacyEnrollmentWrites, 1);
+  assert.equal(f.state.notificationWrites, 1);
+  const repeated = await f.call("/api/admin/academy/payments/payment-1", { role: "ADMIN", userId: adminId, method: "PATCH", body: { status: "approved" } });
+  assert.equal(repeated.status, 404);
+  assert.equal(f.state.legacyEnrollmentWrites, 1);
+  assert.equal(f.state.notificationWrites, 1);
+});
+
+test("HTTP: Academy review failure leaves payment pending and enrollment inactive", async (t) => {
+  const f = makeFixture(); t.after(f.close);
+  f.state.rpcFailure = true;
+  const response = await f.call("/api/admin/academy/payments/payment-1", { role: "ADMIN", userId: adminId, method: "PATCH", body: { status: "approved" } });
+  assert.equal(response.status, 500);
+  assert.equal(f.state.payment.status, "pending");
+  assert.equal(f.state.enrollmentWrites, 0);
+  assert.equal(f.state.activeStudents.has(studentId), false);
+});
+
 test("HTTP: unauthenticated students and pending/rejected payments cannot read a full lesson", async (t) => {
   const f = makeFixture(); t.after(f.close);
   const unauthenticated = await f.call(`/api/academy/lessons/${lesson.id}`);
@@ -358,6 +537,14 @@ test("HTTP: admin payment approval activates the course enrollment", async (t) =
   assert.equal(response.status, 200);
   assert.equal((await response.json() as any).status, "approved");
   assert.equal(f.state.enrollmentWrites, 1);
+  const repeated = await f.call("/api/admin/academy/payments/payment-1", { role: "ADMIN", userId: adminId, method: "PATCH", body: { status: "approved" } });
+  assert.equal(repeated.status, 404);
+  assert.equal(f.state.enrollmentWrites, 1);
+  const dashboard = await f.call("/api/academy/me", { role: "INTERN", userId: studentId });
+  const result = await dashboard.json() as any;
+  assert.equal(result.courses[0].status, "active");
+  assert.equal(result.payments[0].status, "approved");
+  assert.equal(result.payment_summary.approved_amount, course.price);
   const lessonResponse = await f.call(`/api/academy/lessons/${lesson.id}`, { role: "INTERN", userId: studentId });
   assert.equal(lessonResponse.status, 200);
 });
