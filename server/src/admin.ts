@@ -17,9 +17,12 @@ adminRouter.use(adminSales);
 adminRouter.use(adminCms);
 
 // Manual, verified certificate issuance. Never automatic.
-adminRouter.post("/certificates", asyncHandler<AuthedRequest>(async (req, res) => {
+export function createAdminCertificateHandler(deps: { prismaClient?: typeof prisma; auditWriter?: typeof audit } = {}) {
+  const prismaClient = deps.prismaClient ?? prisma;
+  const auditWriter = deps.auditWriter ?? audit;
+  return asyncHandler<AuthedRequest>(async (req, res) => {
   const { enrollmentId } = z.object({ enrollmentId: z.string() }).parse(req.body);
-  const en = await prisma.enrollment.findUnique({ where: { id: enrollmentId }, include: { attendance: true, certificate: true } });
+  const en = await prismaClient.enrollment.findUnique({ where: { id: enrollmentId }, include: { attendance: true, certificate: true } });
   if (!en) return res.status(404).json({ error: "Enrollment not found" });
   if (en.certificate) return res.status(409).json({ error: "Certificate already issued" });
   if (en.status !== "COMPLETED") return res.status(422).json({ error: "Enrollment is not marked COMPLETED" });
@@ -28,11 +31,13 @@ adminRouter.post("/certificates", asyncHandler<AuthedRequest>(async (req, res) =
   const min = Number(process.env.MIN_ATTENDANCE_PERCENT ?? 75);
   if (pct < min) return res.status(422).json({ error: `Attendance ${pct.toFixed(1)}% is below required ${min}%` });
   const certificateId = `YDS-${new Date().getFullYear()}-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
-  const cert = await prisma.certificate.create({ data: { certificateId, enrollmentId, issuedById: req.user!.id } });
-  await prisma.notification.create({ data: { userId: en.userId, type: "CERTIFICATE", title: "Certificate issued", body: `Certificate ${certificateId} is available.` } });
-  await audit(req.user!.id, "CERT_ISSUED", certificateId);
+  const cert = await prismaClient.certificate.create({ data: { certificateId, enrollmentId, issuedById: req.user!.id } });
+  await prismaClient.notification.create({ data: { userId: en.userId, type: "CERTIFICATE", title: "Certificate issued", body: `Certificate ${certificateId} is available.` } });
+  await auditWriter(req.user!.id, "CERT_ISSUED", certificateId);
   res.status(201).json(cert);
-}));
+  });
+}
+adminRouter.post("/certificates", createAdminCertificateHandler());
 
 // ---- Users and HR ----
 adminRouter.get("/users", asyncHandler(async (req, res) => {
@@ -106,3 +111,4 @@ adminRouter.delete("/payslips/:id", asyncHandler<AuthedRequest>(async (req, res)
   await audit(req.user!.id, "PAYSLIP_DELETED", p.id);
   res.json({ ok: true });
 }));
+
