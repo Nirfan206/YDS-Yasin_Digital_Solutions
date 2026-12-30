@@ -98,7 +98,7 @@ academyRouter.get("/me", asyncHandler<AuthedRequest>(async (req, res) => {
         if (legacyEnrollment) enrollmentStatus = "active";
       }
     }
-    const { proof_key: _proof, ...safePayment } = payment;
+    const { proof_key: _proof, review_claimed_by: _claimedBy, review_claimed_at: _claimedAt, ...safePayment } = payment;
     return { ...safePayment, item_title: itemTitle, enrollment_status: enrollmentStatus };
   }));
   const paymentSummary = {
@@ -266,20 +266,30 @@ academyAdminRouter.patch("/payments/:id", asyncHandler<AuthedRequest>(async (req
   if(b.status==="approved"&&payment.item_type==="internship"){
     const batch=(await db<any[]>("academy_internship_batches",`select=id&id=eq.${id(payment.item_id)}&limit=1`))[0];
     if(!batch){
-      const internship=await prismaClient.internship.findFirst({where:{id:payment.item_id,isPublished:true}});
-      if(!internship)return res.status(409).json({error:"Internship is no longer published"});
-      const existing=await prismaClient.enrollment.findUnique({where:{userId_internshipId:{userId:payment.student_id,internshipId:internship.id}}});
-      if(!existing&&internship.seats>0&&await prismaClient.enrollment.count({where:{internshipId:internship.id}})>=internship.seats)return res.status(409).json({error:"No internship seats are available"});
-      await prismaClient.$transaction(async tx=>{
-        const app=await tx.application.upsert({where:{userId_internshipId:{userId:payment.student_id,internshipId:internship.id}},create:{userId:payment.student_id,internshipId:internship.id,status:"APPROVED"},update:{status:"APPROVED"}});
-        const enrolled=await tx.enrollment.findUnique({where:{userId_internshipId:{userId:payment.student_id,internshipId:internship.id}}});
-        if(!enrolled){
-          if(internship.seats>0&&await tx.enrollment.count({where:{internshipId:internship.id}})>=internship.seats)throw Object.assign(new Error("No internship seats are available"),{status:409});
-          await tx.enrollment.create({data:{userId:payment.student_id,internshipId:internship.id,startDate:new Date(),endDate:new Date(Date.now()+internship.durationMonths*30*86400000)}});
-          await tx.notification.create({data:{userId:payment.student_id,type:"APPLICATION",title:"Internship enrollment activated",body:`Payment verified for ${internship.title}. Your enrollment is active.`}});
-        }
-        void app;
-      });
+      const claimed=await db<any[]>("rpc/academy_claim_legacy_payment_approval","",{method:"POST",body:JSON.stringify({p_payment_id:payment.id,p_reviewed_by:req.user!.id})});
+      if(!claimed[0])return res.status(409).json({error:"This legacy internship payment is already being reviewed"});
+      try {
+        const internship=await prismaClient.internship.findFirst({where:{id:payment.item_id,isPublished:true}});
+        if(!internship)throw Object.assign(new Error("Internship is no longer published"),{status:409});
+        const existing=await prismaClient.enrollment.findUnique({where:{userId_internshipId:{userId:payment.student_id,internshipId:internship.id}}});
+        if(!existing&&internship.seats>0&&await prismaClient.enrollment.count({where:{internshipId:internship.id}})>=internship.seats)throw Object.assign(new Error("No internship seats are available"),{status:409});
+        await prismaClient.$transaction(async tx=>{
+          const app=await tx.application.upsert({where:{userId_internshipId:{userId:payment.student_id,internshipId:internship.id}},create:{userId:payment.student_id,internshipId:internship.id,status:"APPROVED"},update:{status:"APPROVED"}});
+          const enrolled=await tx.enrollment.findUnique({where:{userId_internshipId:{userId:payment.student_id,internshipId:internship.id}}});
+          if(!enrolled){
+            if(internship.seats>0&&await tx.enrollment.count({where:{internshipId:internship.id}})>=internship.seats)throw Object.assign(new Error("No internship seats are available"),{status:409});
+            await tx.enrollment.create({data:{userId:payment.student_id,internshipId:internship.id,startDate:new Date(),endDate:new Date(Date.now()+internship.durationMonths*30*86400000)}});
+            await tx.notification.create({data:{userId:payment.student_id,type:"APPLICATION",title:"Internship enrollment activated",body:`Payment verified for ${internship.title}. Your enrollment is active.`}});
+          }
+          void app;
+        });
+        const updated=await db<any[]>("rpc/academy_review_payment","",{method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify({p_payment_id:payment.id,p_status:b.status,p_reviewed_by:req.user!.id,p_rejection_reason:b.rejection_reason||null})});
+        if(!updated[0])throw Object.assign(new Error("Payment review did not complete; retry the review"),{status:409});
+        return res.json(updated[0]);
+      } catch(error) {
+        await db("rpc/academy_release_legacy_payment_claim","",{method:"POST",body:JSON.stringify({p_payment_id:payment.id,p_reviewed_by:req.user!.id})});
+        throw error;
+      }
     }
   }
 
