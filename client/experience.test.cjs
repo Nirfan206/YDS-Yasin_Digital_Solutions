@@ -132,6 +132,7 @@ const server = app.listen(0, "127.0.0.1", async () => {
     now = T - 7200000;
     await go("/");
     await wait(".clock");
+    assert.equal(await p.locator("a, button, form").count(), 0);
     await shot("launch");
     await p.setViewportSize({ width: 360, height: 800 });
     await shot("mobile");
@@ -155,6 +156,8 @@ const server = app.listen(0, "127.0.0.1", async () => {
     now = T - 1100;
     await p.reload();
     await wait(".clock");
+    await wait(".midnight-services");
+    assert.equal(await p.locator(".midnight canvas").count(), 0);
     await wait(".hero");
     assert.equal(await p.locator("canvas").count(), 0);
     await click("Menu");
@@ -165,6 +168,27 @@ const server = app.listen(0, "127.0.0.1", async () => {
     await wait(".newyear");
     await wait(".hero");
     await p.setViewportSize({ width: 1440, height: 900 });
+    await p.emulateMedia({ reducedMotion: "no-preference" });
+    now = T - 1500;
+    await go("/projects");
+    await wait(".clock");
+    assert.equal(await p.locator("a, button, form").count(), 0);
+    await wait(".midnight canvas");
+    await shot("fireworks");
+    await wait(".midnight-logo");
+    await p.getByRole("heading", { name: "HAPPY NEW YEAR 2027" }).waitFor();
+    await p.getByText("Welcome to a New Era of Digital Innovation").waitFor();
+    await p.waitForTimeout(550);
+    await shot("greeting");
+    await wait(".midnight-services");
+    assert.equal(await p.locator(".midnight-services li").count(), 5);
+    await p.waitForTimeout(650);
+    await shot("services");
+    await wait(".hero");
+    assert.equal(new URL(p.url()).pathname, "/");
+    console.log(
+      "PASS link-free countdown, reduced-motion greeting, fireworks, logo, greeting, services, automatic homepage",
+    );
     await p.addInitScript(() => {
       const old = HTMLCanvasElement.prototype.getContext;
       HTMLCanvasElement.prototype.getContext = function (k, ...args) {
