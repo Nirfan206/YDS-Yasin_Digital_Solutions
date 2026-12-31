@@ -47,6 +47,7 @@ const AIWorkforce = lazy(() => import("./pages/AIWorkforce").then(m => ({default
 import { Academy, AcademyCourse, AcademyDashboard } from "./pages/Academy";
 import { AcademyVerify } from "./pages/AcademyVerify";
 
+const Manage=lazy(()=>import("./experience/Manage").then(m=>({default:m.Manage})));
 function Nav() {
   const { me, logout } = useAuth();
   const [open, setOpen] = useState(false);
@@ -206,6 +207,7 @@ export default function App() {
 
       <MotionConfig reducedMotion="user" transition={quiet?{duration:0}:spring}><motion.main key={location.pathname} initial={quiet||location.pathname==="/"?false:{opacity:.65,y:8}} animate={{opacity:1,y:0}} id="content" tabIndex={-1}><Suspense fallback={<p role="status" className="container">Opening workspace…</p>}>
         <Routes>
+          <Route path="/admin/experience" element={<Protected role="ADMIN"><Manage/></Protected>}/>
           <Route path="/" element={<Home />} />
           <Route path="/about" element={<About />} />
           <Route path="/company" element={<Company />} />

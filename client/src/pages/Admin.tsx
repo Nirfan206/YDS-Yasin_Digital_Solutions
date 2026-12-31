@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import {Counter,Reveal} from "../Motion";
 import { Tasks } from "./Tasks";
 import { useState } from "react";
@@ -16,7 +17,7 @@ export function Admin() {
   return (
     <section className="block"><div className="container">
       <h1>Admin Console</h1>
-      <div className="console"><nav className="tabs" aria-label="Administration"><input type="search" aria-label="Find admin section" placeholder="Find section" value={query} onChange={e=>setQuery(e.target.value)}/>{TABS.filter(t=>t.toLowerCase().includes(query.trim().toLowerCase())).map((t) => <button key={t} aria-pressed={tab===t} className={t === tab ? "on" : ""} onClick={() => setTab(t)}>{t}</button>)}</nav><div><Reveal key={tab}><h2>{tab}</h2></Reveal>{tab==="Tasks" && <Tasks admin/>}
+      <div className="console"><nav className="tabs" aria-label="Administration"><Link className="btn" to="/admin/experience">Global Experience</Link><input type="search" aria-label="Find admin section" placeholder="Find section" value={query} onChange={e=>setQuery(e.target.value)}/>{TABS.filter(t=>t.toLowerCase().includes(query.trim().toLowerCase())).map((t) => <button key={t} aria-pressed={tab===t} className={t === tab ? "on" : ""} onClick={() => setTab(t)}>{t}</button>)}</nav><div><Reveal key={tab}><h2>{tab}</h2></Reveal>{tab==="Tasks" && <Tasks admin/>}
       {tab === "Overview" && <Overview />}{tab === "Applications" && <Applications />}{tab === "Enrollments" && <Enrollments />}
       {tab === "Certificates" && <Certificates />}{tab === "Internships" && <InternshipsAdmin />}{tab === "Inquiries" && <Inquiries />}
       {tab === "Academy" && <AcademyAdmin />}
