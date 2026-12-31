@@ -1,3 +1,4 @@
+import { parsePatch } from "./patch";
 import {scheduleKey} from "./experience";
 import { Router } from "express";
 import { z } from "zod";
@@ -55,7 +56,7 @@ function crud(path: string, model: string, schema: z.ZodObject<any>, orderBy: an
     res.status(201).json(row);
   }));
   adminCms.patch(`/${path}/:id`, asyncHandler<AuthedRequest>(async (req, res) => {
-    let data = schema.partial().parse(req.body); if (pre) data = pre(data, req);
+    let data = parsePatch(schema.partial(), req.body); if (pre) data = pre(data, req);
     const row = await d().update({ where: { id: String(req.params.id) }, data });
     await audit(req.user!.id, `${model.toUpperCase()}_UPDATED`, row.id);
     res.json(row);

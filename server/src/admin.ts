@@ -87,7 +87,7 @@ adminRouter.get("/payslips", asyncHandler(async (req, res) => {
 }));
 adminRouter.post("/payslips", asyncHandler<AuthedRequest>(async (req, res) => {
   const b = z.object({ employeeId: z.string(), month: z.number().int().min(1).max(12), year: z.number().int().min(2025).max(2100),
-    basic: money, allowances: money.default("0"), deductions: money.default("0"),
+    basic: money, allowances: money.prefault("0"), deductions: money.prefault("0"),
     status: z.enum(["DRAFT", "PUBLISHED"]).default("DRAFT") }).parse(req.body);
   const net = b.basic.plus(b.allowances).minus(b.deductions);
   if (net.isNegative()) return res.status(422).json({ error: "Deductions exceed basic + allowances" });

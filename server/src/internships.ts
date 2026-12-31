@@ -1,3 +1,4 @@
+import { parsePatch } from "./patch";
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "./db";
@@ -103,7 +104,7 @@ adminInternships.post("/internships", asyncHandler<AuthedRequest>(async (req, re
   res.status(201).json(row);
 }));
 adminInternships.patch("/internships/:id", asyncHandler<AuthedRequest>(async (req, res) => {
-  const row = await prismaClient.internship.update({ where: { id: String(req.params.id) }, data: internshipSchema.partial().parse(req.body) });
+  const row = await prismaClient.internship.update({ where: { id: String(req.params.id) }, data: parsePatch(internshipSchema.partial(), req.body) });
   await auditWriter(req.user!.id, "INTERNSHIP_UPDATED", row.id);
   res.json(row);
 }));

@@ -6,6 +6,7 @@ Backend (Express + Prisma + Neon) and frontend (React + Vite). NOT yet run again
 ADMIN (seed only) · INTERN/student (public registration) · EMPLOYEE (created by admin).
 
 ## Deploy on Render (no local setup needed)
+Provision the database and initial administrator separately. Startup does not apply schema changes or seed records.
 1. API: Web Service, root dir `server`, build `npm install && npm run build`, start `npm run start:render`.
    Env: DATABASE_URL, JWT_SECRET (32+), CLIENT_ORIGIN (your site URL(s), comma separated), ADMIN_EMAIL, ADMIN_PASSWORD (12+), MIN_ATTENDANCE_PERCENT=75.
 2. Website: Static Site, root dir `client`, build `npm install && npm run build`, publish dir `dist`, rewrite `/*` to `/index.html`.
