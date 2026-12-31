@@ -1,7 +1,7 @@
 import { FormEvent, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { Portfolio, Blueprint, Process, Practice } from "./Engineering";
-import {Hero,Stage,Magnetic,Reveal,Diagram} from "../Motion";
+import {Words,Hero,Stage,Magnetic,Reveal,Diagram} from "../Motion";
 import { Code2, Globe, Smartphone, Brain, Cloud, GraduationCap } from "lucide-react";
 import { api, fmtDate } from "../api";
 import { Empty, ErrorBox, Loading, useLoad } from "../ui";
@@ -24,7 +24,7 @@ export function Home() {
     <>
       <Hero><div className="container spread">
 <div><small>YASIN DIGITAL SOLUTIONS &nbsp; / &nbsp; GUNTUR, IN</small>
-<h1><span className="line">Engineering Digital Solutions.</span> <em className="line">Building What's Next.</em></h1>
+<h1><span className="line"><Words text="Engineering Digital Solutions."/></span> <em className="line"><Words text="Building What's Next."/></em></h1>
 <p>Yasin Digital Solutions creates intelligent software, modern digital products and practical AI-powered systems for businesses and institutions.</p>
 <div className="row"><Magnetic to="/services">Explore Services →</Magnetic><Link className="btn" to="/quote">Start a Project</Link></div></div>
 <Stage><Blueprint/></Stage></div></Hero>

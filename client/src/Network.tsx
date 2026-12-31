@@ -1,6 +1,7 @@
+import { rhythm } from "./rhythm";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useRef } from "react";
-import { Group } from "three";
+import { Group, BufferAttribute } from "three";
 const nodes = Array.from(
   { length: 8 },
   (_, i) =>
@@ -30,34 +31,81 @@ const wires = new Float32Array(
     ...nodes[(i + 1) % 8],
   ]),
 );
+const dust = Float32Array.from(
+  { length: 3 * 130 },
+  (_, i) => Math.sin(i * 41.73 + Math.cos(i * 13.12)) * 3.3,
+);
 function Assembly() {
+  const signals = useRef<BufferAttribute>(null!);
+  const particles = useRef<Group>(null!);
   const root = useRef<Group>(null!),
     core = useRef<Group>(null!),
     time = useRef(0);
   const { invalidate, gl } = useThree();
   useEffect(() => {
-    let visible = false;
+    let visible = false,
+      tick: number | undefined;
+    const schedule = () => {
+      window.clearInterval(tick);
+      if (visible && !document.hidden)
+        tick = window.setInterval(invalidate, 1000 / 30);
+    };
     const observer = new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
+      schedule();
     });
     observer.observe(gl.domElement);
-    const tick = setInterval(() => {
-      if (visible && !document.hidden) invalidate();
-    }, 1000 / 30);
+    document.addEventListener("visibilitychange", schedule);
     return () => {
       observer.disconnect();
-      clearInterval(tick);
+      document.removeEventListener("visibilitychange", schedule);
+      window.clearInterval(tick);
     };
   }, [invalidate, gl]);
   useFrame(({ pointer, camera }, delta) => {
     const t = (time.current += Math.min(delta, 0.06));
-    root.current.rotation.y = t * 0.12 + pointer.x * 0.16;
+    root.current.rotation.y = t * 0.12 + pointer.x * rhythm.pointer;
     core.current.position.y = Math.sin(t * 1.6) * 0.12;
     camera.position.y += (4 + pointer.y * 0.55 - camera.position.y) * 0.06;
+    particles.current.rotation.y = -t * 0.045;
+    nodes.forEach(([x, y, z], i) => {
+      const u = (t * 0.36 + i * 0.19) % 1;
+      signals.current.setXYZ(
+        i,
+        x * u,
+        y * Math.max(0, (u - 0.65) / 0.35),
+        z * u,
+      );
+    });
+    signals.current.needsUpdate = true;
     camera.lookAt(0, 0, 0);
   });
   return (
     <group ref={root}>
+      <group ref={particles}>
+        <points>
+          <bufferGeometry>
+            <bufferAttribute attach="attributes-position" args={[dust, 3]} />
+          </bufferGeometry>
+          <pointsMaterial
+            size={0.018}
+            color="#ffdd85"
+            transparent
+            opacity={0.64}
+            depthWrite={false}
+          />
+        </points>
+      </group>
+      <points frustumCulled={false}>
+        <bufferGeometry>
+          <bufferAttribute
+            ref={signals}
+            attach="attributes-position"
+            args={[new Float32Array(nodes.length * 3), 3]}
+          />
+        </bufferGeometry>
+        <pointsMaterial color="#fff4cb" size={0.085} />
+      </points>
       <lineSegments>
         <bufferGeometry>
           <bufferAttribute attach="attributes-position" args={[wires, 3]} />
@@ -91,7 +139,7 @@ function Assembly() {
               <meshStandardMaterial color="#ebb854" emissive="#684212" />
             </mesh>
             <mesh position-y={0.19} rotation-x={-Math.PI / 2}>
-              <planeGeometry args={[1.75, 1.75, 8, 8]} />
+              <planeGeometry args={[1.75, 1.75, 6, 6]} />
               <meshBasicMaterial wireframe color="#72552a" />
             </mesh>
           </group>
@@ -112,7 +160,7 @@ export default function Network() {
       aria-label="Layered application servers and connected nodes"
       frameloop="demand"
       dpr={[1, 1.35]}
-      camera={{ position: [4, 4, 6], fov: 46 }}
+      camera={{ position: [4, 4, 6], fov: 43 }}
     >
       <ambientLight intensity={1.8} />
       <directionalLight position={[4, 6, 2]} intensity={4} />
