@@ -211,13 +211,13 @@ export function Photo({ src, alt }: { src: string; alt: string }) {
       initial={quiet ? false : { clipPath: "inset(0 100% 0 0)" }}
       whileInView={{ clipPath: "inset(0 0% 0 0)" }}
       viewport={{ once: true }}
-      transition={{ duration: 0.75 }}
+      transition={{ duration: quiet ? 0 : 0.75, ease: rhythm.ease }}
     >
       <motion.img
         src={src}
         alt={alt}
         loading="lazy"
-        style={quiet ? {} : { y, scale: 1.12 }}
+        style={quiet ? {} : { y }}
       />
     </motion.div>
   );

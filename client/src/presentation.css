@@ -124,7 +124,9 @@
   aspect-ratio: 16/10;
   background: var(--surface);
 }
-.project-window img {
+.folio .project-window img {
+  width: 86%;
+  margin: 4.375% auto;
   transition: scale 0.65s var(--out);
   display: block;
 }
@@ -154,7 +156,7 @@
   color: var(--brand);
 }
 .spot:is(:hover, :focus-within) img {
-  scale: 1.055;
+  scale: 1.045;
 }
 .story h2 {
   margin-top: clamp(36px, 6vw, 80px);
@@ -253,5 +255,19 @@ form.f :is(input, textarea, select):focus-visible {
   }
   .project-window img {
     scale: none !important;
+  }
+}
+
+@media (min-width: 901px) {
+  .work-grid > div:only-child article.spot:has(img) {
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+    align-items: center;
+    padding-block: 24px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spot:is(:hover, :focus-within) img {
+    scale: none;
   }
 }
