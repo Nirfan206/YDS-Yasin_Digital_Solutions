@@ -203,7 +203,7 @@ export function Diagram({ children }: Children) {
     if (!active || quiet || !root.current) return;
     const scope = createScope({ root: root.current }).add(() => {
       animate("g", {
-        translateY: [22, 0],
+
         opacity: [0.2, 1],
         delay: stagger(160),
         duration: 800,
