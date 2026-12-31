@@ -78,6 +78,27 @@ enum FileKind {
   OTHER
 }
 
+enum InternshipTaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum InternshipAssignmentStatus {
+  ASSIGNED
+  IN_PROGRESS
+  SUBMITTED
+  APPROVED
+  CHANGES_REQUESTED
+}
+
+enum InternshipSubmissionStatus {
+  PENDING
+  APPROVED
+  CHANGES_REQUESTED
+}
+
 // AI Workforce enums
 
 enum AgentTaskStatus {
@@ -131,6 +152,11 @@ model User {
   assignedInquiries ServiceInquiry[]
   posts         BlogPost[]
   files         FileUpload[]
+
+  // Internship task management relations
+  createdInternshipTasks        InternshipTask[]         @relation("InternshipTaskCreator")
+  internshipTaskSubmissions     InternshipTaskSubmission[] @relation("InternshipTaskSubmitter")
+  reviewedInternshipSubmissions InternshipTaskSubmission[] @relation("InternshipTaskReviewer")
 
   // AI Workforce relations
   createdAgentTasks       AgentTask[]     @relation("AgentTaskCreator")
@@ -267,6 +293,7 @@ model Enrollment {
   attendance  Attendance[]
   progress    DailyProgress[]
   certificate Certificate?
+  taskAssignments InternshipTaskAssignment[]
 
   @@unique([userId, internshipId])
   @@index([status])
@@ -307,6 +334,69 @@ model Certificate {
 
   enrollment Enrollment @relation(fields: [enrollmentId], references: [id])
   issuedBy   User       @relation(fields: [issuedById], references: [id])
+}
+
+// ---------- Internship task management ----------
+
+model InternshipTask {
+  id           String                 @id @default(cuid())
+  title        String
+  description  String
+  instructions String
+  priority     InternshipTaskPriority @default(MEDIUM)
+  startDate    DateTime?
+  deadline     DateTime?
+  resources    String[]               @default([])
+  isPublished  Boolean                @default(true)
+  createdById  String
+  createdAt    DateTime               @default(now())
+  updatedAt    DateTime               @updatedAt
+
+  createdBy   User                       @relation("InternshipTaskCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  assignments InternshipTaskAssignment[]
+
+  @@index([createdById, createdAt])
+  @@index([deadline])
+  @@index([isPublished])
+}
+
+model InternshipTaskAssignment {
+  id           String                     @id @default(cuid())
+  taskId       String
+  enrollmentId String
+  status       InternshipAssignmentStatus @default(ASSIGNED)
+  assignedAt   DateTime                   @default(now())
+  updatedAt    DateTime                   @updatedAt
+
+  task        InternshipTask           @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  enrollment  Enrollment               @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  submissions InternshipTaskSubmission[]
+
+  @@unique([taskId, enrollmentId])
+  @@index([enrollmentId, status])
+  @@index([taskId])
+}
+
+model InternshipTaskSubmission {
+  id            String                     @id @default(cuid())
+  assignmentId  String
+  submittedById String
+  repositoryUrl String?
+  description   String
+  attachments   String[]                   @default([])
+  status        InternshipSubmissionStatus @default(PENDING)
+  feedback      String?
+  submittedAt   DateTime                   @default(now())
+  reviewedAt    DateTime?
+  reviewedById  String?
+
+  assignment  InternshipTaskAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  submittedBy User                     @relation("InternshipTaskSubmitter", fields: [submittedById], references: [id], onDelete: Restrict)
+  reviewedBy  User?                    @relation("InternshipTaskReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([assignmentId, submittedAt])
+  @@index([submittedById])
+  @@index([status])
 }
 
 // ---------- HR ----------
