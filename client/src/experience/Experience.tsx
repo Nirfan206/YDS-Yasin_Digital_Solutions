@@ -224,14 +224,15 @@ export function ExperienceProvider({ children }: { children: ReactNode }) {
     );
   const [time, setTime] = useState<number | null>(null);
   const navigate = useNavigate();
-  const publicVisitor = !operational;
+  const gateApplies =
+    !operational && !import.meta.env.YDS_TEMPORARY_LAUNCH_BYPASS;
   const [awaitingLaunch, setAwaitingLaunch] = useState(false);
   // Arm only after a confirmed pre-launch timestamp on a gated route.
   // A cold visit after midnight must preserve the requested URL.
   useEffect(() => {
-    if (!publicVisitor) setAwaitingLaunch(false);
+    if (!gateApplies) setAwaitingLaunch(false);
     else if (time !== null && time < launch) setAwaitingLaunch(true);
-  }, [publicVisitor, time]);
+  }, [gateApplies, time]);
   const finish = useCallback(() => {
     setAwaitingLaunch(false);
     navigate("/", { replace: true });
@@ -333,14 +334,14 @@ export function ExperienceProvider({ children }: { children: ReactNode }) {
       document.removeEventListener("visibilitychange", resume);
     };
   }, []);
-  if (publicVisitor && (time === null || time < launch))
+  if (gateApplies && (time === null || time < launch))
     return (
       <Launch
         remaining={time === null ? null : launch - time}
         offline={offline}
       />
     );
-  if (publicVisitor && awaitingLaunch) return <Midnight finish={finish} />;
+  if (gateApplies && awaitingLaunch) return <Midnight finish={finish} />;
   const event =
     !operational && time !== null ? current(events, time, path) : undefined;
   return (
