@@ -153,17 +153,36 @@ const server = app.listen(0, "127.0.0.1", async () => {
     await p.waitForFunction(
       () => document.querySelectorAll(".clock b")[3].textContent === "10",
     );
-    now = T - 1100;
+    now = T - 1000;
     await p.reload();
+    await p.waitForFunction(
+      () => document.querySelectorAll(".clock b")[3]?.textContent === "01",
+    );
+    await p.waitForTimeout(1250);
     await wait(".clock");
+    assert.equal(await p.locator(".midnight,.hero").count(), 0);
+    // An elapsed local second cannot substitute for a server response.
+    offline = true;
+    await p.getByText(/Reconnecting/).waitFor();
+    await wait(".clock");
+    assert.equal(await p.locator(".midnight,.hero").count(), 0);
+    offline = false;
+    now = T;
+    await p.evaluate(() => window.dispatchEvent(new Event("online")));
     await wait(".midnight-services");
+    await shot("static");
+    assert(
+      await p.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
     assert.equal(await p.locator(".midnight canvas").count(), 0);
     await wait(".hero");
     assert.equal(await p.locator("canvas").count(), 0);
     await click("Menu");
     await p.keyboard.press("Escape");
     assert.equal(await p.locator(".links.open").count(), 0);
-    now = T;
+    now = T + 1;
     await p.reload();
     await wait(".newyear");
     await wait(".hero");
@@ -173,6 +192,10 @@ const server = app.listen(0, "127.0.0.1", async () => {
     await go("/projects");
     await wait(".clock");
     assert.equal(await p.locator("a, button, form").count(), 0);
+    await p.waitForFunction(
+      () => document.querySelectorAll(".clock b")[3]?.textContent === "01",
+    );
+    now = T;
     await wait(".midnight canvas");
     await shot("fireworks");
     await wait(".midnight-logo");
@@ -181,7 +204,7 @@ const server = app.listen(0, "127.0.0.1", async () => {
     await p.waitForTimeout(550);
     await shot("greeting");
     await wait(".midnight-services");
-    assert.equal(await p.locator(".midnight-services li").count(), 5);
+    assert.equal(await p.locator(".midnight-services li").count(), 8);
     await p.waitForTimeout(650);
     await shot("services");
     await wait(".hero");
@@ -250,6 +273,19 @@ const server = app.listen(0, "127.0.0.1", async () => {
     await go("/admin/experience");
     await wait("h1");
     await p.waitForURL("**/portal");
+    async function assertGatedHome() {
+      const auth = p.waitForResponse((r) => r.url().endsWith("/auth/me"));
+      await go("/");
+      await auth;
+      await p.waitForFunction(
+        () => document.querySelectorAll(".clock b")[2]?.textContent === "01",
+      );
+      await p.waitForTimeout(300);
+      assert.equal(await p.locator(".hero, .midnight, .nav").count(), 0);
+      await wait(".clock");
+    }
+    await assertGatedHome();
+    await go("/portal");
     await click("Logout");
     await login("ADMIN");
     await wait(".console");
@@ -271,13 +307,15 @@ const server = app.listen(0, "127.0.0.1", async () => {
     await click("Publish");
     await p.waitForFunction(() => !document.querySelector(".sample"));
     assert.equal(writes, 1);
-    await go("/");
-    await wait(".hero");
+    await assertGatedHome();
+    await go("/admin");
+    await wait(".console");
     await click("Logout");
+    await go("/");
     await wait(".clock");
     assert.deepEqual(errors, []);
     console.log(
-      "PASS Academy, login, logout, role checks, submission, review, admin preview, publish, bypass, no unexpected console errors",
+      "PASS Academy, login, logout, role checks, submission, review, admin preview, publish, admin and intern countdown, direct admin access, no unexpected console errors",
     );
   } catch (e) {
     console.error(e);

@@ -1,14 +1,28 @@
+import { motion } from "motion/react";
+import {
+  Globe,
+  Code2,
+  Brain,
+  Smartphone,
+  Megaphone,
+  Workflow,
+  Cloud,
+  Headphones,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useQuiet } from "../Motion";
 import "./midnight.css";
 
 const services = [
-  "Web Development",
-  "Software Development",
-  "AI & ML Solutions",
-  "Mobile App Development",
-  "Cloud & Digital Solutions",
-];
+  ["Website Development", Globe],
+  ["Software Development", Code2],
+  ["AI & Machine Learning", Brain],
+  ["Android App Development", Smartphone],
+  ["Digital Marketing", Megaphone],
+  ["Business Automation", Workflow],
+  ["Cloud & Hosting", Cloud],
+  ["IT Support & Maintenance", Headphones],
+] as const;
 const bursts = [
   // Horizontal and vertical centre, ignition in seconds
   [0.23, 0.36, 0],
@@ -94,10 +108,10 @@ export function Midnight({ finish }: { finish: () => void }) {
   useEffect(() => {
     const timers = quiet
       ? []
-      : [850, 1850, 4550, 7750].map((delay, i) =>
+      : [850, 1850, 4600, 8950].map((delay, i) =>
           window.setTimeout(() => setStage(i + 1), delay),
         );
-    timers.push(window.setTimeout(finish, quiet ? 3600 : 8200));
+    timers.push(window.setTimeout(finish, quiet ? 5500 : 9400));
     return () => timers.forEach(clearTimeout);
   }, [quiet, finish]);
   return (
@@ -108,28 +122,36 @@ export function Midnight({ finish }: { finish: () => void }) {
       {!quiet && stage < 3 && <Fireworks />}
       <div className="midnight-copy" aria-live="polite">
         {(quiet || stage >= 1) && (
-          <img
-            className="midnight-logo"
-            src="/yds.png"
-            width="154"
-            height="154"
-            alt="Yasin Digital Solutions"
-          />
+          <motion.div
+            layout={quiet ? false : "position"}
+            transition={{ duration: 0.55 }}
+          >
+            <img
+              className="midnight-logo"
+              src="/yds.png"
+              width="154"
+              height="154"
+              alt="Yasin Digital Solutions"
+            />
+          </motion.div>
         )}
         {(quiet || stage === 2) && (
           <div className="midnight-welcome">
             <h1>
               HAPPY NEW YEAR <span>2027</span>
             </h1>
-            <p>Welcome to a New Era of Digital Innovation</p>
+            <p>Welcome to a New Era of Digital Innovation.</p>
           </div>
         )}
         {(quiet || stage >= 3) && (
           <section className="midnight-services">
             <h2>YDS Services</h2>
             <ul>
-              {services.map((name) => (
-                <li key={name}>{name}</li>
+              {services.map(([name, Icon], index) => (
+                <li key={name} style={{ animationDelay: index * 0.095 + "s" }}>
+                  <Icon aria-hidden size={25} strokeWidth={1.45} />
+                  {name}
+                </li>
               ))}
             </ul>
           </section>
