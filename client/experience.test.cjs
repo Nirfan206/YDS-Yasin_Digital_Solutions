@@ -14,7 +14,10 @@ const server = app.listen(0, "127.0.0.1", async () => {
     b = await chromium.launch({ channel: "chrome", headless: true });
     const p = await b.newPage({ viewport: { width: 1440, height: 900 } });
     p.setDefaultTimeout(10000);
-    const base = "http://127.0.0.1:" + server.address().port;
+    const preview = process.argv.includes("--preview-testing");
+    const base = preview
+      ? await require("./preview-fixture.cjs").mount(p)
+      : "http://127.0.0.1:" + server.address().port;
     const errors = [];
     p.on("pageerror", (e) => errors.push(e.message));
     p.on("console", (m) => {
@@ -122,139 +125,141 @@ const server = app.listen(0, "127.0.0.1", async () => {
     };
     const click = (name) =>
       p.getByRole("button", { name, exact: true }).click();
-    await go("/services");
-    await wait(".clock");
-    await p.waitForFunction(
-      () => document.querySelectorAll(".clock b")[2].textContent === "01",
-    );
-    await p.reload();
-    await wait(".clock");
-    now = T - 7200000;
-    await go("/");
-    await wait(".clock");
-    assert.equal(await p.locator("a, button, form").count(), 0);
-    assert.equal(await p.locator(".hero, .stage canvas").count(), 0);
-    await shot("launch");
-    await p.setViewportSize({ width: 360, height: 800 });
-    await shot("mobile");
-    assert(
-      await p.evaluate(
-        () => document.documentElement.scrollWidth <= innerWidth,
-      ),
-    );
-    await p.emulateMedia({ reducedMotion: "reduce" });
-    assert.equal(
-      await p
-        .locator(".orbits")
-        .evaluate((el) => getComputedStyle(el).animationName),
-      "none",
-    );
-    now = T - 10000;
-    await p.reload();
-    await p.waitForFunction(
-      () => document.querySelectorAll(".clock b")[3].textContent === "10",
-    );
-    now = T - 1000;
-    await p.reload();
-    await p.waitForFunction(
-      () => document.querySelectorAll(".clock b")[3]?.textContent === "01",
-    );
-    await p.waitForTimeout(1250);
-    await wait(".clock");
-    assert.equal(await p.locator(".midnight,.hero").count(), 0);
-    // An elapsed local second cannot substitute for a server response.
-    offline = true;
-    await p.getByText(/Reconnecting/).waitFor();
-    await wait(".clock");
-    assert.equal(await p.locator(".midnight,.hero").count(), 0);
-    offline = false;
-    now = T;
-    await p.evaluate(() => window.dispatchEvent(new Event("online")));
-    await wait(".midnight-services");
-    await shot("static");
-    assert(
-      await p.evaluate(
-        () => document.documentElement.scrollWidth <= innerWidth,
-      ),
-    );
-    assert.equal(await p.locator(".midnight canvas").count(), 0);
-    await wait(".hero");
-    assert.equal(await p.locator("canvas").count(), 0);
-    await click("Menu");
-    await p.keyboard.press("Escape");
-    assert.equal(await p.locator(".links.open").count(), 0);
-    now = T + 1;
-    await p.reload();
-    await wait(".newyear");
-    await wait(".hero");
-    await p.setViewportSize({ width: 1440, height: 900 });
-    await p.emulateMedia({ reducedMotion: "no-preference" });
-    now = T - 1500;
-    await go("/projects");
-    await wait(".clock");
-    assert.equal(await p.locator("a, button, form").count(), 0);
-    await p.waitForFunction(
-      () => document.querySelectorAll(".clock b")[3]?.textContent === "01",
-    );
-    now = T;
-    await wait(".midnight canvas");
-    await shot("fireworks");
-    await wait(".midnight-logo");
-    await p.getByRole("heading", { name: "HAPPY NEW YEAR 2027" }).waitFor();
-    await p.getByText("Welcome to a New Era of Digital Innovation").waitFor();
-    await p.waitForTimeout(550);
-    await shot("greeting");
-    await wait(".midnight-services");
-    assert.equal(await p.locator(".midnight-services li").count(), 8);
-    await p.waitForTimeout(650);
-    await shot("services");
-    await wait(".hero");
-    assert.equal(new URL(p.url()).pathname, "/");
-    console.log(
-      "PASS link-free countdown, reduced-motion greeting, fireworks, logo, greeting, services, automatic homepage",
-    );
-    await p.addInitScript(() => {
-      const old = HTMLCanvasElement.prototype.getContext;
-      HTMLCanvasElement.prototype.getContext = function (k, ...args) {
-        return k === "webgl2" ? null : old.call(this, k, ...args);
-      };
-    });
-    await p.emulateMedia({ reducedMotion: "no-preference" });
-    now = T + 5000;
-    await p.reload();
-    await wait(".stage svg");
-    await p.waitForTimeout(500);
-    await shot("newyear");
-    events = [
-      event,
-      {
-        ...event,
-        id: "overlap",
-        theme: "pongal",
-        announcement: "Happy Pongal",
-        priority: 90,
-        end: new Date(now + 2000).toISOString(),
-      },
-    ];
-    await p.reload();
-    await wait(".pongal");
-    await shot("pongal");
-    await wait(".newyear");
-    now = T + 86400000;
-    await p.reload();
-    await wait(".hero");
-    assert.equal(await p.locator(".season").count(), 0);
-    offline = true;
-    await p.reload();
-    await p.getByText(/Reconnecting/).waitFor();
-    offline = false;
-    slow = true;
-    await p.evaluate(() => window.dispatchEvent(new Event("online")));
-    await wait(".hero");
-    slow = false;
-    console.log(
-      "PASS gate, refresh, clock, event selection, expiration, offline recovery, slow sync, keyboard, reduced motion, WebGL fallback",
-    );
+    if (!preview) {
+      await go("/services");
+      await wait(".clock");
+      await p.waitForFunction(
+        () => document.querySelectorAll(".clock b")[2].textContent === "01",
+      );
+      await p.reload();
+      await wait(".clock");
+      now = T - 7200000;
+      await go("/");
+      await wait(".clock");
+      assert.equal(await p.locator("a, button, form").count(), 0);
+      assert.equal(await p.locator(".hero, .stage canvas").count(), 0);
+      await shot("launch");
+      await p.setViewportSize({ width: 360, height: 800 });
+      await shot("mobile");
+      assert(
+        await p.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+      await p.emulateMedia({ reducedMotion: "reduce" });
+      assert.equal(
+        await p
+          .locator(".orbits")
+          .evaluate((el) => getComputedStyle(el).animationName),
+        "none",
+      );
+      now = T - 10000;
+      await p.reload();
+      await p.waitForFunction(
+        () => document.querySelectorAll(".clock b")[3].textContent === "10",
+      );
+      now = T - 1000;
+      await p.reload();
+      await p.waitForFunction(
+        () => document.querySelectorAll(".clock b")[3]?.textContent === "01",
+      );
+      await p.waitForTimeout(1250);
+      await wait(".clock");
+      assert.equal(await p.locator(".midnight,.hero").count(), 0);
+      // An elapsed local second cannot substitute for a server response.
+      offline = true;
+      await p.getByText(/Reconnecting/).waitFor();
+      await wait(".clock");
+      assert.equal(await p.locator(".midnight,.hero").count(), 0);
+      offline = false;
+      now = T;
+      await p.evaluate(() => window.dispatchEvent(new Event("online")));
+      await wait(".midnight-services");
+      await shot("static");
+      assert(
+        await p.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+      assert.equal(await p.locator(".midnight canvas").count(), 0);
+      await wait(".hero");
+      assert.equal(await p.locator("canvas").count(), 0);
+      await click("Menu");
+      await p.keyboard.press("Escape");
+      assert.equal(await p.locator(".links.open").count(), 0);
+      now = T + 1;
+      await p.reload();
+      await wait(".newyear");
+      await wait(".hero");
+      await p.setViewportSize({ width: 1440, height: 900 });
+      await p.emulateMedia({ reducedMotion: "no-preference" });
+      now = T - 1500;
+      await go("/projects");
+      await wait(".clock");
+      assert.equal(await p.locator("a, button, form").count(), 0);
+      await p.waitForFunction(
+        () => document.querySelectorAll(".clock b")[3]?.textContent === "01",
+      );
+      now = T;
+      await wait(".midnight canvas");
+      await shot("fireworks");
+      await wait(".midnight-logo");
+      await p.getByRole("heading", { name: "HAPPY NEW YEAR 2027" }).waitFor();
+      await p.getByText("Welcome to a New Era of Digital Innovation").waitFor();
+      await p.waitForTimeout(550);
+      await shot("greeting");
+      await wait(".midnight-services");
+      assert.equal(await p.locator(".midnight-services li").count(), 8);
+      await p.waitForTimeout(650);
+      await shot("services");
+      await wait(".hero");
+      assert.equal(new URL(p.url()).pathname, "/");
+      console.log(
+        "PASS link-free countdown, reduced-motion greeting, fireworks, logo, greeting, services, automatic homepage",
+      );
+      await p.addInitScript(() => {
+        const old = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function (k, ...args) {
+          return k === "webgl2" ? null : old.call(this, k, ...args);
+        };
+      });
+      await p.emulateMedia({ reducedMotion: "no-preference" });
+      now = T + 5000;
+      await p.reload();
+      await wait(".stage svg");
+      await p.waitForTimeout(500);
+      await shot("newyear");
+      events = [
+        event,
+        {
+          ...event,
+          id: "overlap",
+          theme: "pongal",
+          announcement: "Happy Pongal",
+          priority: 90,
+          end: new Date(now + 2000).toISOString(),
+        },
+      ];
+      await p.reload();
+      await wait(".pongal");
+      await shot("pongal");
+      await wait(".newyear");
+      now = T + 86400000;
+      await p.reload();
+      await wait(".hero");
+      assert.equal(await p.locator(".season").count(), 0);
+      offline = true;
+      await p.reload();
+      await p.getByText(/Reconnecting/).waitFor();
+      offline = false;
+      slow = true;
+      await p.evaluate(() => window.dispatchEvent(new Event("online")));
+      await wait(".hero");
+      slow = false;
+      console.log(
+        "PASS gate, refresh, clock, event selection, expiration, offline recovery, slow sync, keyboard, reduced motion, WebGL fallback",
+      );
+    }
     await go("/academy");
     await p.getByText("Course fixture").click();
     await p.locator("summary").click();
@@ -275,6 +280,10 @@ const server = app.listen(0, "127.0.0.1", async () => {
     await wait("h1");
     await p.waitForURL("**/portal");
     async function assertGatedHome() {
+      if (preview) {
+        await go("/");
+        return wait(".hero");
+      }
       const auth = p.waitForResponse((r) => r.url().endsWith("/auth/me"));
       await go("/");
       await auth;
@@ -313,10 +322,10 @@ const server = app.listen(0, "127.0.0.1", async () => {
     await wait(".console");
     await click("Logout");
     await go("/");
-    await wait(".clock");
+    await wait(preview ? ".hero" : ".clock");
     assert.deepEqual(errors, []);
     console.log(
-      "PASS Academy, login, logout, role checks, submission, review, admin preview, publish, admin and intern countdown, direct admin access, no unexpected console errors",
+      "PASS Academy, login, logout, role checks, submission, review, admin preview, publish, admin and intern launch policy, direct admin access, no unexpected console errors",
     );
   } catch (e) {
     console.error(e);

@@ -6,6 +6,8 @@ import { useQuiet } from "../Motion";
 import "./season.css";
 import { Midnight } from "./Midnight";
 
+declare const __YDS_PREVIEW_ORIGIN__: string | null;
+
 export const launch = Date.parse("2026-12-31T18:30:00.000Z");
 export type Occasion = {
   id: string;
@@ -225,7 +227,7 @@ export function ExperienceProvider({ children }: { children: ReactNode }) {
   const [time, setTime] = useState<number | null>(null);
   const navigate = useNavigate();
   const gateApplies =
-    !operational && !import.meta.env.YDS_TEMPORARY_LAUNCH_BYPASS;
+    !operational && window.location.origin !== __YDS_PREVIEW_ORIGIN__;
   const [awaitingLaunch, setAwaitingLaunch] = useState(false);
   // Arm only after a confirmed pre-launch timestamp on a gated route.
   // A cold visit after midnight must preserve the requested URL.

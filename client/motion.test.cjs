@@ -39,7 +39,10 @@ const server = app.listen(0, "127.0.0.1", async () => {
         errors.push("Diagnostics leaked into production");
       if (m.type() === "error") errors.push(m.text());
     });
-    const base = "http://127.0.0.1:" + server.address().port;
+    const preview = process.argv.includes("--preview-testing");
+    const base = preview
+      ? await require("./preview-fixture.cjs").mount(page)
+      : "http://127.0.0.1:" + server.address().port;
     const go = async (route, selector) => {
       await page.goto(base + route);
       await page.waitForSelector(selector);
@@ -57,7 +60,9 @@ const server = app.listen(0, "127.0.0.1", async () => {
         ),
         page.url() + " overflows",
       );
-    const now = Date.parse("2027-02-01T00:00:00Z");
+    const now = Date.parse(
+      preview ? "2026-12-30T00:00:00Z" : "2027-02-01T00:00:00Z",
+    );
     const tasks = [
       "QUEUED",
       "RUNNING",
