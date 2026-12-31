@@ -4,15 +4,12 @@ import { prisma } from "./db";
 import { asyncHandler } from "./http";
 import { AuthedRequest, requireRole } from "./auth";
 import { pg, audit, dateOnly, todayUtc, addMonths } from "./util";
-import { hasVerifiedInternshipPayment } from "./academy";
 
 export function createInternshipRouters(deps: {
   prismaClient?: typeof prisma;
-  paymentVerified?: typeof hasVerifiedInternshipPayment;
   auditWriter?: typeof audit;
 } = {}) {
 const prismaClient = deps.prismaClient ?? prisma;
-const paymentVerified = deps.paymentVerified ?? hasVerifiedInternshipPayment;
 const auditWriter = deps.auditWriter ?? audit;
 
 // ---------- Public ----------
@@ -41,7 +38,6 @@ internMe.use(requireRole("INTERN"));
 
 internMe.post("/applications", asyncHandler<AuthedRequest>(async (req, res) => {
   const b = z.object({ internshipId: z.string(), message: z.string().max(2000).optional() }).parse(req.body);
-  if (!(await paymentVerified(req.user!.id, b.internshipId))) return res.status(402).json({ error: "Verified Academy payment is required before an internship application can activate." });
   const it = await prismaClient.internship.findFirst({ where: { id: b.internshipId, isPublished: true } });
   if (!it) return res.status(404).json({ error: "Internship not found" });
   const a = await prismaClient.application.create({ data: { userId: req.user!.id, internshipId: it.id, message: b.message } });
@@ -143,7 +139,6 @@ adminInternships.get("/applications", asyncHandler(async (req, res) => {
 adminInternships.patch("/applications/:id", asyncHandler<AuthedRequest>(async (req, res) => {
   const b = z.object({ status: z.enum(["APPROVED", "REJECTED"]), mentorId: z.string().optional(), startDate: dateOnly.optional() }).parse(req.body);
   const id = String(req.params.id);
-  if (b.status === "APPROVED") { const pending=await prismaClient.application.findUnique({where:{id},select:{userId:true,internshipId:true}}); if(pending && !(await paymentVerified(pending.userId,pending.internshipId))) return res.status(402).json({error:"Verified Academy payment is required before an internship can be approved."}); }
   const result = await prismaClient.$transaction(async (tx) => {
     const app = await tx.application.findUnique({ where: { id }, include: { internship: true } });
     if (!app) return { code: 404, error: "Application not found" } as const;
@@ -227,4 +222,3 @@ const defaultInternshipRouters = createInternshipRouters();
 export const publicInternships = defaultInternshipRouters.publicInternships;
 export const internMe = defaultInternshipRouters.internMe;
 export const adminInternships = defaultInternshipRouters.adminInternships;
-
