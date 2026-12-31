@@ -28,12 +28,15 @@ const server = app.listen(0, "127.0.0.1", async () => {
       args: ["--enable-unsafe-swiftshader"],
     });
     const page = await browser.newPage({
+      reducedMotion: "no-preference",
       viewport: { width: 1440, height: 900 },
     });
     page.setDefaultTimeout(10000);
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     page.on("console", (m) => {
+      if (m.text().includes("[yds-motion]"))
+        errors.push("Diagnostics leaked into production");
       if (m.type() === "error") errors.push(m.text());
     });
     const base = "http://127.0.0.1:" + server.address().port;
@@ -167,7 +170,21 @@ const server = app.listen(0, "127.0.0.1", async () => {
     assert(inside, "Portfolio image stays inside the mask");
     await shot("portfolio");
     await go("/company", ".timeline");
+    const progress = () =>
+      getComputedStyle(
+        document.querySelector(".story .timeline"),
+      ).getPropertyValue("--read");
+    const initial = await page.evaluate(progress);
     await page.locator(".timeline").scrollIntoViewIfNeeded();
+    await page.waitForFunction(
+      (start) =>
+        Number(
+          getComputedStyle(
+            document.querySelector(".story .timeline"),
+          ).getPropertyValue("--read"),
+        ) > Number(start),
+      initial,
+    );
     await page.waitForSelector(".to-top");
     await page.locator(".to-top").click();
     await page.waitForFunction(() => scrollY < 3);
@@ -191,6 +208,15 @@ const server = app.listen(0, "127.0.0.1", async () => {
     assert.equal(await page.locator(".task-map .flow").count(), 0);
     await page.locator(".agents button").first().click();
     assert.equal(await page.locator(".task-map .flow").count(), 1);
+    const offset = await page
+      .locator(".task-map .flow")
+      .evaluate((el) => getComputedStyle(el).strokeDashoffset);
+    await page.waitForFunction(
+      (start) =>
+        getComputedStyle(document.querySelector(".task-map .flow"))
+          .strokeDashoffset !== start,
+      offset,
+    );
     await shot("map-fixture");
     for (const width of [320, 390, 768, 1440]) {
       await page.setViewportSize({ width, height: 844 });

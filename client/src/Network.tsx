@@ -55,8 +55,12 @@ function Assembly() {
       schedule();
     });
     observer.observe(gl.domElement);
+    if (import.meta.env.DEV && import.meta.env.VITE_MOTION_DIAGNOSTICS === "1")
+      console.debug("[yds-motion] Three.js scene initialized");
     document.addEventListener("visibilitychange", schedule);
     return () => {
+      if (import.meta.env.DEV && import.meta.env.VITE_MOTION_DIAGNOSTICS === "1")
+        console.debug("[yds-motion] Three.js scene cleanup");
       observer.disconnect();
       document.removeEventListener("visibilitychange", schedule);
       window.clearInterval(tick);
