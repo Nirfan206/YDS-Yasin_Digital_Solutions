@@ -1,6 +1,5 @@
-import {BackToTop} from "./Motion";
 import {rhythm} from "./rhythm";
-import {Progress,spring,useQuiet} from "./Motion";
+import {BackToTop,Progress,spring,useQuiet} from "./Motion";
 import { lazy, Suspense } from "react";
 import { MotionConfig,motion } from "motion/react";
 import { useEffect, useState } from "react";

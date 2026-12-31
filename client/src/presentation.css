@@ -1,0 +1,257 @@
+.service-grid,
+.work-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 18px;
+}
+.service-grid > div {
+  grid-column: span 2;
+}
+.service-grid > div:nth-child(5n + 1),
+.service-grid > div:nth-child(5n + 2),
+.work-grid > div {
+  grid-column: span 3;
+}
+.work-grid > div:first-child:last-child,
+.service-grid > div:only-child {
+  grid-column: 1/-1;
+}
+.service-grid .capability,
+.grid .learning {
+  height: 100%;
+  padding: clamp(20px, 2.3vw, 34px);
+  position: relative;
+  border-radius: 6px;
+  background: linear-gradient(140deg, var(--card), var(--bg2));
+  isolation: isolate;
+}
+.service-grid .capability {
+  min-height: 248px;
+}
+.capability .symbol {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: var(--brand);
+}
+.symbol svg,
+.exit,
+.learning:after {
+  transition:
+    transform 0.48s var(--out),
+    color var(--quick);
+}
+.service-grid .symbol {
+  margin-bottom: 40px;
+}
+.capability .exit,
+.learning:after {
+  position: absolute;
+  right: 22px;
+  top: 22px;
+  color: var(--muted);
+}
+.service-grid .capability h3,
+.learning h3 {
+  font-size: clamp(19px, 1.75vw, 27px);
+  letter-spacing: -0.035em;
+}
+.directory a.capability {
+  position: relative;
+  padding-right: 55px;
+}
+.directory .symbol small {
+  display: none;
+}
+.capability:before,
+.learning:before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--brand) var(--shine, 50%),
+    transparent
+  );
+  opacity: 0;
+  transition: opacity var(--quick);
+}
+.capability:is(:hover, :focus-visible):before,
+.learning:is(:hover, :focus-visible):before {
+  opacity: 1;
+}
+.capability:is(:hover, :focus-visible) .symbol svg {
+  transform: rotate(-12deg) scale(1.16);
+}
+.capability:is(:hover, :focus-visible) .exit,
+.learning:is(:hover, :focus-visible):after {
+  transform: translate(4px, -4px);
+  color: var(--brand);
+}
+.learning:after {
+  content: "↗";
+  font-size: 20px;
+}
+.learning h3 {
+  padding-right: 20px;
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .service-grid a.capability:hover {
+    transform: perspective(820px) rotateX(var(--rx, 0deg))
+      rotateY(var(--ry, 0deg)) translateY(-3px);
+  }
+}
+.specialist {
+  padding-inline: 10px;
+}
+.specialist summary {
+  font-size: clamp(18px, 2vw, 26px);
+  transition:
+    color var(--quick),
+    padding var(--quick);
+}
+.specialist[open] summary {
+  color: var(--brand);
+  padding-left: 10px;
+}
+.specialist p {
+  max-width: 70ch;
+}
+.project-window {
+  overflow: hidden;
+  aspect-ratio: 16/10;
+  background: var(--surface);
+}
+.project-window img {
+  transition: scale 0.65s var(--out);
+  display: block;
+}
+.work-grid article.spot {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 20px;
+  padding: 0 0 20px;
+  height: 100%;
+}
+.work-grid article.spot > div:not(.project-window) {
+  padding-inline: 14px;
+}
+.work-grid article.spot:not(:has(img)) {
+  padding-top: 20px;
+}
+.project-name {
+  font-size: clamp(23px, 2.6vw, 38px);
+  margin: 0;
+  transition:
+    transform 0.45s var(--out),
+    color var(--quick);
+}
+.spot:is(:hover, :focus-within) .project-name {
+  transform: translateX(5px);
+  color: var(--brand);
+}
+.spot:is(:hover, :focus-within) img {
+  scale: 1.055;
+}
+.story h2 {
+  margin-top: clamp(36px, 6vw, 80px);
+  font-size: clamp(24px, 3vw, 40px);
+}
+.story-copy {
+  font-size: clamp(16px, 1.35vw, 20px);
+  line-height: 1.75;
+}
+.story .timeline {
+  position: relative;
+  border-color: var(--border);
+}
+.story .timeline:before {
+  content: "";
+  width: 2px;
+  position: absolute;
+  left: -2px;
+  inset-block: 0;
+  transform-origin: top;
+  transform: scaleY(var(--read, 1));
+  background: var(--brand);
+}
+.story .timeline .t {
+  padding-bottom: 22px;
+}
+.story .timeline b {
+  color: var(--brand);
+}
+.meter {
+  height: 5px;
+  margin: 8px 0 18px;
+  background: var(--border);
+  overflow: hidden;
+  border-radius: 8px;
+}
+.meter > div {
+  height: 100%;
+  background: var(--brand);
+  transform-origin: left;
+}
+form.f :is(input, textarea, select) {
+  transition:
+    border-color var(--quick),
+    box-shadow var(--quick);
+}
+form.f :is(input, textarea, select):focus-visible {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 5px var(--line);
+}
+.application[aria-busy="true"] button {
+  cursor: progress;
+}
+.pending .skeleton:nth-child(2) {
+  animation-delay: 0.12s;
+}
+.pending .skeleton:nth-child(3) {
+  animation-delay: 0.24s;
+}
+.alert[role="alert"] {
+  animation: arrive 0.23s ease-out;
+}
+@media (max-width: 960px) {
+  .service-grid > div:nth-child(n) {
+    grid-column: span 3;
+  }
+}
+@media (max-width: 650px) {
+  .service-grid,
+  .work-grid {
+    display: block;
+  }
+  .service-grid > div,
+  .work-grid > div {
+    margin-block: 16px;
+  }
+  .service-grid .capability {
+    min-height: 0;
+  }
+  .service-grid .symbol {
+    margin-bottom: 18px;
+  }
+  .directory .exit {
+    right: 6px;
+  }
+  .story table {
+    table-layout: fixed;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .symbol svg,
+  .capability .exit,
+  .learning:after,
+  .project-name {
+    transform: none !important;
+  }
+  .project-window img {
+    scale: none !important;
+  }
+}

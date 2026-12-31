@@ -1,3 +1,4 @@
+import { Reveal } from "../Motion";
 import { FormEvent, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../api";
@@ -19,7 +20,7 @@ export function Internships() {
         <select value={dur} onChange={(e) => setDur(e.target.value)} style={{ maxWidth: 160 }} aria-label="Duration"><option value="">Any duration</option><option value="1">1 month</option><option value="3">3 months</option><option value="6">6 months</option></select>
       </div>
       {loading ? <Loading /> : error ? <ErrorBox text={error} /> : !rows.length ? <Empty text="No internships match." /> :
-        <div className="grid">{rows.map((i) => <Link key={i.id} className="card" to={`/internships/${i.id}`}><h3>{i.title}</h3><p className="muted">{i.durationMonths} month(s) · {i.mode.replace("_", " ").toLowerCase()}</p><span className="tag">{seatsLeft(i)}</span><p className="tag" style={{ marginTop: 10 }}>Free internship</p></Link>)}</div>}
+        <div className="grid">{rows.map((i,index) => <Reveal key={i.id} index={index}><Link className="card learning" to={`/internships/${i.id}`}><h3>{i.title}</h3><p className="muted">{i.durationMonths} month(s) · {i.mode.replace("_", " ").toLowerCase()}</p><span className="tag">{seatsLeft(i)}</span><p className="tag" style={{ marginTop: 10 }}>Free internship</p></Link></Reveal>)}</div>}
     </div></section>
   );
 }
@@ -74,7 +75,7 @@ export function Apply() {
     <section className="block"><div className="container" style={{ maxWidth: 720 }}>
       <h1>Apply: {data.title}</h1>
       <p className="sub">This internship is free. No payment, transaction reference, QR code or screenshot is required.</p>
-      <form className="f" onSubmit={submitApplication}>
+      <form className="f application" aria-busy={submitting} onSubmit={submitApplication}>
         <label className="l">Why are you interested? (Optional)
           <textarea name="message" value={message} onChange={(e) => setMessage(e.target.value)} maxLength={2000} rows={5} placeholder="Briefly tell us about your interest, skills or goals." />
         </label>
