@@ -1,4 +1,3 @@
-import { adminPaths, adminSections } from "./adminSections";
 import {Progress,spring,useQuiet} from "./Motion";
 import { lazy, Suspense } from "react";
 import { MotionConfig,motion } from "motion/react";
@@ -85,7 +84,7 @@ function Nav() {
         >
           <NavLink to="/services">Services</NavLink>
           <NavLink to="/projects">Portfolio</NavLink>
-          <NavLink to={me?.role === "ADMIN" ? adminPaths.Internships : "/internships"}>Internships</NavLink>
+          <NavLink to="/internships">Internships</NavLink>
           <NavLink to="/academy">YDS Academy</NavLink>
           <NavLink to="/company">Our Company</NavLink>
           <NavLink to="/blog">Blog</NavLink>
@@ -148,7 +147,6 @@ function Nav() {
 }
 
 function Footer() {
-  const { me } = useAuth();
   return (
     <footer>
       <div className="container">
@@ -181,7 +179,7 @@ function Footer() {
             <br />
             <Link to="/quote">Request a Quote</Link>
             <br />
-            <Link to={me?.role === "ADMIN" ? adminPaths.Internships : "/internships"}>Internships</Link>
+            <Link to="/internships">Internships</Link>
           </div>
 
           <div>
@@ -297,11 +295,14 @@ export default function App() {
 
           <Route path="/portal" element={<Portal />} />
 
-          {adminSections.map((section) => (
-            <Route key={section} path={adminPaths[section]} element={
-              <Protected role="ADMIN"><Admin tab={section} /></Protected>
-            } />
-          ))}
+          <Route
+            path="/admin"
+            element={
+              <Protected role="ADMIN">
+                <Admin />
+              </Protected>
+            }
+          />
 
           {/* YDS AI Workforce - Admin Only */}
           <Route
