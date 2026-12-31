@@ -1,8 +1,9 @@
-import { ReactNode, useEffect, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { ReactNode, useCallback, useEffect, useState } from "react";
+import { useNavigate, useLocation } from "react-router-dom";
 import { apiUrl } from "../api";
 import { useAuth } from "../auth";
 import "./season.css";
+import { Midnight } from "./Midnight";
 
 export const launch = Date.parse("2026-12-31T18:30:00.000Z");
 export type Occasion = {
@@ -158,7 +159,6 @@ function Launch({
               ? "Synchronising with YDS…"
               : "Launching January 1, 2027 · 00:00 IST"}
         </p>
-        <Link to="/login">Portal login →</Link>
       </div>
     </main>
   );
@@ -174,6 +174,19 @@ export function ExperienceProvider({ children }: { children: ReactNode }) {
     ) ||
     (!!me && path.startsWith("/academy/"));
   const [time, setTime] = useState<number | null>(null);
+  const navigate = useNavigate();
+  const publicVisitor = !operational && me?.role !== "ADMIN";
+  const [awaitingLaunch, setAwaitingLaunch] = useState(false);
+  // Arm only after a confirmed pre-launch timestamp on a gated route.
+  // A cold visit after midnight must preserve the requested URL.
+  useEffect(() => {
+    if (!publicVisitor) setAwaitingLaunch(false);
+    else if (time !== null && time < launch) setAwaitingLaunch(true);
+  }, [publicVisitor, time]);
+  const finish = useCallback(() => {
+    setAwaitingLaunch(false);
+    navigate("/", { replace: true });
+  }, [navigate]);
   const [events, setEvents] = useState<Occasion[]>([]);
   const [offline, setOffline] = useState(false);
   useEffect(() => {
@@ -258,13 +271,14 @@ export function ExperienceProvider({ children }: { children: ReactNode }) {
       document.removeEventListener("visibilitychange", resume);
     };
   }, []);
-  if (!operational && me?.role !== "ADMIN" && (time === null || time < launch))
+  if (publicVisitor && (time === null || time < launch))
     return (
       <Launch
         remaining={time === null ? null : launch - time}
         offline={offline}
       />
     );
+  if (publicVisitor && awaitingLaunch) return <Midnight finish={finish} />;
   const event =
     !operational && time !== null ? current(events, time, path) : undefined;
   return (
