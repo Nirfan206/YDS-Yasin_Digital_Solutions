@@ -1,3 +1,4 @@
+import { Pager, useLoad, ErrorBox } from "../ui";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { LucideIcon } from "lucide-react";
@@ -50,6 +51,18 @@ type Overview = {
   successfulTasks: number;
   failedTasks: number;
 };
+
+type Run = { id: string; attempt: number; status: string; createdAt: string };
+
+function RunHistory({ id }: { id: string }) {
+  const { data, loading, error } = useLoad(() => api<{ runs: Run[] }>("/ai-workforce/tasks/" + id), [id]);
+  if (loading) return <p role="status">Loading runs…</p>;
+  if (error) return <ErrorBox text={error} />;
+  if (!data?.runs.length) return <p>No runs recorded.</p>;
+  return <ol>{data.runs.map(run => (
+    <li key={run.id}>Attempt {run.attempt} · <strong style={{color: statusColor(run.status)}}>{run.status}</strong> · {formatDate(run.createdAt)}</li>
+  ))}</ol>;
+}
 
 type Task = {
   id: string;
@@ -144,15 +157,15 @@ function statusColor(status: string) {
   switch (status) {
     case "SUCCEEDED":
     case "APPROVED":
-      return "#16a34a";
+      return "var(--good)";
     case "FAILED":
     case "REJECTED":
-      return "#dc2626";
+      return "var(--bad)";
     case "RUNNING":
-      return "#2563eb";
+      return "var(--text)";
     case "WAITING_APPROVAL":
     case "PENDING":
-      return "#d97706";
+      return "var(--brand)";
     default:
       return "#888888";
   }
@@ -170,7 +183,12 @@ function formatDate(value?: string) {
 export function AIWorkforce() {
   const [agents, setAgents] = useState<Agent[]>([]);
   const [overview, setOverview] = useState<Overview | null>(null);
+  const [filter, setFilter] = useState("");
+
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [expanded, setExpanded] = useState("");
   const [approvals, setApprovals] = useState<Approval[]>([]);
   const [events, setEvents] = useState<EventItem[]>([]);
 
@@ -208,8 +226,8 @@ export function AIWorkforce() {
         api<{ items: Agent[] }>(
           "/ai-workforce/agents"
         ),
-        api<{ items: Task[] }>(
-          "/ai-workforce/tasks?take=20"
+        api<{ items: Task[]; total: number }>(
+          `/ai-workforce/tasks?take=20&skip=${(page-1)*20}${filter ? "&status="+filter : ""}`
         ),
         api<{ items: Approval[] }>(
           "/ai-workforce/approvals?status=PENDING"
@@ -222,6 +240,7 @@ export function AIWorkforce() {
       setOverview(summary);
       setAgents(agentResult.items || []);
       setTasks(taskResult.items || []);
+      setTotal(taskResult.total);
       setApprovals(approvalResult.items || []);
       setEvents(eventResult.items || []);
     } catch (err) {
@@ -233,7 +252,7 @@ export function AIWorkforce() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [filter,page]);
 
   useEffect(() => {
     void loadData();
@@ -429,7 +448,7 @@ export function AIWorkforce() {
   ];
 
   return (
-    <main
+    <section
       className="container"
       style={{
         paddingTop: 36,
@@ -513,9 +532,9 @@ export function AIWorkforce() {
           role="alert"
           style={{
             ...cardStyle,
-            borderColor: "#dc2626",
+            borderColor: "var(--bad)",
             marginBottom: 18,
-            color: "#ef4444",
+            color: "var(--bad)",
           }}
         >
           <XCircle
@@ -534,9 +553,9 @@ export function AIWorkforce() {
           role="status"
           style={{
             ...cardStyle,
-            borderColor: "#16a34a",
+            borderColor: "var(--good)",
             marginBottom: 18,
-            color: "#16a34a",
+            color: "var(--good)",
           }}
         >
           <CheckCircle2
@@ -574,7 +593,7 @@ export function AIWorkforce() {
         style={{
           display: "grid",
           gridTemplateColumns:
-            "repeat(auto-fit, minmax(180px, 1fr))",
+            "repeat(auto-fit, minmax(min(100%, 180px), 1fr))",
           gap: 16,
           marginBottom: 32,
         }}
@@ -618,7 +637,7 @@ export function AIWorkforce() {
         style={{
           display: "grid",
           gridTemplateColumns:
-            "repeat(auto-fit, minmax(220px, 1fr))",
+            "repeat(auto-fit, minmax(min(100%, 220px), 1fr))",
           gap: 14,
           marginBottom: 34,
         }}
@@ -637,7 +656,7 @@ export function AIWorkforce() {
                   : "transparent",
               color:
                 activeDivision === division
-                  ? "#fff"
+                  ? "var(--ink)"
                   : "inherit",
               cursor: "pointer",
             }}
@@ -732,7 +751,7 @@ export function AIWorkforce() {
                   : "transparent",
               color:
                 activeDivision === division
-                  ? "#fff"
+                  ? "var(--ink)"
                   : "inherit",
             }}
           >
@@ -746,7 +765,7 @@ export function AIWorkforce() {
         style={{
           display: "grid",
           gridTemplateColumns:
-            "repeat(auto-fit, minmax(245px, 1fr))",
+            "repeat(auto-fit, minmax(min(100%, 245px), 1fr))",
           gap: 16,
         }}
       >
@@ -793,7 +812,7 @@ export function AIWorkforce() {
                       ? "#16a34a22"
                       : "#88888818",
                     color: agent.enabled
-                      ? "#16a34a"
+                      ? "var(--good)"
                       : "inherit",
                   }}
                 >
@@ -882,8 +901,8 @@ export function AIWorkforce() {
                       ? "#dc262622"
                       : "#16a34a22",
                     color: agent.enabled
-                      ? "#ef4444"
-                      : "#16a34a",
+                      ? "var(--bad)"
+                      : "var(--good)",
                   }}
                 >
                   {savingAgent === agent.id
@@ -940,7 +959,7 @@ export function AIWorkforce() {
             style={{
               ...buttonStyle,
               background: "var(--accent, #2563eb)",
-              color: "#fff",
+              color: "var(--ink)",
             }}
           >
             {showTaskForm ? <X size={14} /> : <Plus size={14} />}
@@ -1057,7 +1076,7 @@ export function AIWorkforce() {
               style={{
                 ...buttonStyle,
                 background: "var(--accent, #2563eb)",
-                color: "#fff",
+                color: "var(--ink)",
                 justifySelf: "start",
               }}
             >
@@ -1069,7 +1088,7 @@ export function AIWorkforce() {
             {agents.every((agent) => !agent.enabled) && (
               <p
                 style={{
-                  color: "#d97706",
+                  color: "var(--brand)",
                   fontSize: 12,
                   margin: 0,
                 }}
@@ -1081,6 +1100,14 @@ export function AIWorkforce() {
         )}
 
         <div style={{ display: "grid", gap: 12 }}>
+          <label className="l">Execution status
+            <select disabled={loading} value={filter} onChange={e=>{setFilter(e.target.value);setPage(1);setExpanded("");}}>
+              <option value="">All tasks</option>
+              {["QUEUED","RUNNING","WAITING_APPROVAL","SUCCEEDED","FAILED","CANCELLED"].map(status=>
+                <option key={status} value={status}>{status.replace(/_/g," ")}</option>)}
+            </select>
+          </label>
+          <Pager page={page} total={total} onPage={setPage}/>
           {tasks.map((task) => (
             <div
               key={task.id}
@@ -1123,6 +1150,9 @@ export function AIWorkforce() {
                 >
                   Created {formatDate(task.createdAt)}
                 </p>
+                <button className="btn sm" aria-expanded={expanded===task.id}
+                  onClick={()=>setExpanded(expanded===task.id?"":task.id)}>Run history</button>
+                {expanded===task.id && <RunHistory id={task.id}/>}
               </div>
 
               <div
@@ -1159,7 +1189,7 @@ export function AIWorkforce() {
 
           {tasks.length === 0 && !loading && (
             <p style={{ opacity: 0.7, fontSize: 13 }}>
-              No tasks have been created yet.
+              {filter ? "No tasks match this status." : "No tasks have been created yet."}
             </p>
           )}
         </div>
@@ -1212,7 +1242,7 @@ export function AIWorkforce() {
                   }
                   style={{
                     ...buttonStyle,
-                    color: "#16a34a",
+                    color: "var(--good)",
                   }}
                 >
                   Approve
@@ -1228,7 +1258,7 @@ export function AIWorkforce() {
                   }
                   style={{
                     ...buttonStyle,
-                    color: "#dc2626",
+                    color: "var(--bad)",
                   }}
                 >
                   Reject
@@ -1343,6 +1373,6 @@ export function AIWorkforce() {
           </p>
         </div>
       </div>
-    </main>
+    </section>
   );
 }

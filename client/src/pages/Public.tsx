@@ -1,5 +1,6 @@
 import { FormEvent, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Portfolio, Blueprint, Process, Practice } from "./Engineering";
 import { motion } from "framer-motion";
 import { Code2, Globe, Smartphone, Brain, Cloud, GraduationCap } from "lucide-react";
 import { api, fmtDate } from "../api";
@@ -21,28 +22,29 @@ export function Home() {
   const ints = useLoad(() => api<any[]>("/internships"));
   return (
     <>
-      <div className="hero"><div className="container">
-        <span className="pill">Established in 2025</span>
-        <motion.h1 initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }}>Building Digital Solutions for a Smarter Future</motion.h1>
-        <p>Yasin Digital Solutions empowers businesses and institutions through innovative software development, AI-powered applications, mobile solutions, and professional technology training.</p>
-        <div className="row" style={{ marginTop: 22 }}>
-          <Link className="btn primary" to="/services">Explore Our Services</Link><Link className="btn" to="/quote">Start a Project</Link><Link className="btn" to="/internships">Explore Internships</Link>
-        </div>
-      </div></div>
-      <Section title="What we do" sub="End-to-end technology services from our base in Guntur, Andhra Pradesh.">
+      <section className="hero"><div className="container spread">
+<div><small>YASIN DIGITAL SOLUTIONS &nbsp; / &nbsp; GUNTUR, IN</small>
+<h1>Engineering digital solutions.<br/><em>Building what’s next.</em></h1>
+<p>We build software, mobile applications and practical AI tools for businesses and educational institutions.</p>
+<div className="row"><Link className="btn primary" to="/services">Explore Our Services →</Link><Link className="btn" to="/quote">Start a Project</Link></div></div>
+<Blueprint/></div></section>
+<Section title="Engineering from Guntur" sub="Founded in 2025 by Nanasana Irfan, YDS brings software development and project-based technical training together in Andhra Pradesh."><Link to="/company">Meet the company →</Link></Section>
+<Section title="Services" alt>
         {svc.loading ? <Loading /> : svc.error ? <ErrorBox text={svc.error} /> : !svc.data?.length ? <Empty text="Services will appear here once published." /> :
-          <div className="grid">{svc.data.map((s) => (
-            <motion.div key={s.id} whileHover={{ y: -3 }}><Link to={`/services/${s.slug}`} className="card"><div style={{ color: "var(--brand)" }}>{icons[s.slug] || <Code2 />}</div><h3>{s.title}</h3><p className="muted">{s.summary}</p></Link></motion.div>))}</div>}
+          <div className="directory">{svc.data.map((s,i) => (
+            <motion.div key={s.id} initial={{opacity:0.85,y:5}} whileInView={{opacity:1,y:0}} viewport={{once:true}} transition={{delay:Math.min(i,5)*.04}}><Link to={`/services/${s.slug}`} className="card"><div style={{ color: "var(--brand)" }}>{icons[s.slug] || <Code2 />}</div><h3>{s.title}</h3><p className="muted">{s.summary}</p></Link></motion.div>))}</div>}
       </Section>
-      <Section title="Internships and training" sub="Learn by building real projects with mentor guidance." alt>
-        {ints.loading ? <Loading /> : !ints.data?.length ? <Empty text="No internships are open right now." /> :
+      <Section title="Selected projects"><Portfolio featured/><Link to="/projects">Full portfolio →</Link></Section>
+<Section title="Engineering capabilities" sub="From Android screens and web interfaces to APIs, data modelling and cloud deployment." alt>
+<h3>Technology stack</h3><div className="tags">{["React","TypeScript","Kotlin","Spring Boot","Python","PostgreSQL","Docker"].map(x=><span className="tag" key={x}>{x}</span>)}</div></Section>
+<Section title="How we build"><Process/></Section>
+<Section title="YDS Academy" sub="Explore course outlines and fees, or continue your lessons in the student dashboard."><Link className="btn" to="/academy">Browse courses →</Link></Section>
+<Section title="Internships and training" sub="Learn by building real projects with mentor guidance." alt>
+        {ints.loading ? <Loading /> : ints.error ? <ErrorBox text={ints.error}/> : !ints.data?.length ? <Empty text="No internships are open right now." /> :
           <div className="grid">{ints.data.slice(0, 4).map((i) => <Link key={i.id} to={`/internships/${i.id}`} className="card"><GraduationCap color="var(--brand)" /><h3>{i.category}</h3><p className="muted">{i.durationMonths} month(s) · {i.mode.replace("_", " ").toLowerCase()}</p></Link>)}</div>}
         <p style={{ marginTop: 16 }}><Link className="btn primary" to="/internships">See all internships</Link></p>
       </Section>
-      <Section title="Our journey">
-        <div className="timeline"><div className="t"><b>2025</b><br /><span className="muted">Establishment of Yasin Digital Solutions (24 September 2025).</span></div></div>
-        <p className="muted">More milestones will be added here as they happen.</p>
-      </Section>
+      <Section title="Why work with YDS?" sub="Discuss your workflow directly with a Guntur-based team. Agree on scope and deliverables before development, then review the working software before handover."><Link to="/contact">Contact YDS →</Link></Section>
       <Section title="Have a project in mind?" alt>
         <p className="sub">Tell us what you need and we will respond with next steps.</p>
         <Link className="btn primary" to="/quote">Request a Quote</Link>
@@ -268,7 +270,7 @@ export function Services() {
     <Section title="Services" sub="Choose a service to see what is included and request a quotation.">
       {loading ? <Loading /> : error ? <ErrorBox text={error} /> : !data?.length ? <Empty text="No services published yet." /> :
         <div className="grid">{data.map((s) => <Link key={s.id} to={`/services/${s.slug}`} className="card"><div style={{ color: "var(--brand)" }}>{icons[s.slug] || <Code2 />}</div><h3>{s.title}</h3><p className="muted">{s.summary}</p></Link>)}</div>}
-    </Section>
+    <Practice/></Section>
   );
 }
 
@@ -283,7 +285,7 @@ export function ServiceDetail() {
       <h3>What is included</h3>
       <div className="grid">{data.features.map((f: string) => <div className="card" key={f}>{f}</div>)}</div>
       {data.technologies.length > 0 && <><h3>Technologies</h3><div className="tags">{data.technologies.map((t: string) => <span className="tag" key={t}>{t}</span>)}</div></>}
-      <h3>Interested?</h3>
+      <Process/><h3>Interested?</h3>
       <div className="row"><Link className="btn primary" to={`/quote?service=${encodeURIComponent(data.title)}`}>Request a Quotation</Link><Link className="btn" to={`/contact`}>Ask a question</Link></div>
       <InquiryForm defaultService={data.title} compact />
     </Section>
@@ -295,13 +297,9 @@ export const Products = () => (
 );
 
 export function Projects() {
-  const { data, loading, error } = useLoad(() => api<any[]>("/projects"));
   const t = useLoad(() => api<any[]>("/testimonials"));
   return (
-    <Section title="Projects / Portfolio" sub="Published work appears here.">
-      {loading ? <Loading /> : error ? <ErrorBox text={error} /> : !data?.length ? <Empty text="No projects have been published yet." /> :
-        <div className="grid">{data.map((p) => <div className="card" key={p.id}><h3>{p.title}</h3><p className="muted">{p.summary}</p><div className="tags">{p.techStack.map((x: string) => <span className="tag" key={x}>{x}</span>)}</div>{p.liveUrl && <p><a href={p.liveUrl} target="_blank" rel="noopener noreferrer">Visit project</a></p>}</div>)}</div>}
-      {!!t.data?.length && <><h3 style={{ marginTop: 30 }}>Testimonials</h3><div className="grid">{t.data.map((x) => <div className="card" key={x.id}><p>“{x.quote}”</p><b>{x.authorName}</b><div className="muted">{x.authorRole}</div></div>)}</div></>}
+    <Section title="Project portfolio"><Portfolio/>{!!t.data?.length && <><h3 style={{ marginTop: 30 }}>Testimonials</h3><div className="grid">{t.data.map((x) => <div className="card" key={x.id}><p>“{x.quote}”</p><b>{x.authorName}</b><div className="muted">{x.authorRole}</div></div>)}</div></>}
     </Section>
   );
 }
@@ -370,7 +368,7 @@ export function InquiryForm({ defaultService, compact }: { defaultService?: stri
   return (
     <form className="f" onSubmit={submit} style={compact ? { marginTop: 14 } : undefined}>
       {compact && <h3 style={{ margin: 0 }}>Service inquiry</h3>}
-      <label className="l">Service<select name="service" defaultValue={defaultService || ""} required><option value="" disabled>Select a service</option>{svc.data?.map((s) => <option key={s.id}>{s.title}</option>)}<option>Other / Not sure</option></select></label>
+      <label className="l">Service<select key={String(svc.loading)} name="service" defaultValue={defaultService || ""} required><option value="" disabled>Select a service</option>{svc.data?.map((s) => <option key={s.id}>{s.title}</option>)}{["Digital marketing","IT support and maintenance","Business automation"].filter(name=>!svc.data?.some(s=>s.title.toLowerCase()===name.toLowerCase())).map(name=><option key={name}>{name}</option>)}<option>Other / Not sure</option></select></label>
       <label className="l">Estimated budget<select name="budget" defaultValue=""><option value="">Prefer not to say</option><option>Under ₹25,000</option><option>₹25,000 – ₹1,00,000</option><option>₹1,00,000 – ₹5,00,000</option><option>Above ₹5,00,000</option></select></label>
       <label className="l">Project requirements<textarea name="details" required minLength={10} maxLength={3000} /></label>
       <label className="l">Your name<input name="name" required minLength={2} maxLength={100} /></label>

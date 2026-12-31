@@ -1,3 +1,5 @@
+import { lazy, Suspense } from "react";
+import { MotionConfig } from "framer-motion";
 import { useEffect, useState } from "react";
 import {
   Link,
@@ -38,9 +40,9 @@ import {
 
 import { Login, Register } from "./pages/Auth";
 import { Verify } from "./pages/Verify";
-import { Portal } from "./pages/Portal";
-import { Admin } from "./pages/Admin";
-import { AIWorkforce } from "./pages/AIWorkforce";
+const Portal = lazy(() => import("./pages/Portal").then(m => ({default:m.Portal})));
+const Admin = lazy(() => import("./pages/Admin").then(m => ({default:m.Admin})));
+const AIWorkforce = lazy(() => import("./pages/AIWorkforce").then(m => ({default:m.AIWorkforce})));
 import { Academy, AcademyCourse, AcademyDashboard } from "./pages/Academy";
 import { AcademyVerify } from "./pages/AcademyVerify";
 
@@ -51,7 +53,7 @@ function Nav() {
   const [dark, setDark] = useState(() =>
     localStorage.getItem("yds_theme")
       ? localStorage.getItem("yds_theme") === "dark"
-      : window.matchMedia("(prefers-color-scheme: dark)").matches
+      : true
   );
 
   const loc = useLocation();
@@ -67,15 +69,15 @@ function Nav() {
   }, [loc.pathname]);
 
   return (
-    <header className="nav">
+    <header className="nav" onKeyDown={e=>{if(e.key==="Escape"){setOpen(false);document.querySelector<HTMLButtonElement>(".burger")?.focus()}}}>
       <div className="container bar">
         <Link to="/" className="logo">
-          YDS <span>Yasin Digital Solutions</span>
+          <img src="/yds.png" width="68" height="68" alt="Yasin Digital Solutions" />
         </Link>
 
         <nav
           className={`links ${open ? "open" : ""}`}
-          aria-label="Main"
+          id="navigation" aria-label="Main"
         >
           <NavLink to="/services">Services</NavLink>
           <NavLink to="/projects">Portfolio</NavLink>
@@ -130,7 +132,7 @@ function Nav() {
 
           <button
             className="btn sm burger"
-            aria-label="Menu"
+            aria-label="Menu" aria-expanded={open} aria-controls="navigation"
             onClick={() => setOpen(!open)}
           >
             {open ? <X size={16} /> : <Menu size={16} />}
@@ -147,7 +149,7 @@ function Footer() {
       <div className="container">
         <div className="cols">
           <div>
-            <h4>Yasin Digital Solutions</h4>
+            <img src="/yds.png" width="86" height="86" alt="" /><h4>Yasin Digital Solutions</h4>
             <p>
               Software, AI and technology training.
               <br />
@@ -188,9 +190,7 @@ function Footer() {
         </div>
 
         <p style={{ marginTop: 22, fontSize: 13 }}>
-          © {new Date().getFullYear()} Yasin Digital Solutions.Irfan Nanasana,
-          Udyam Registration: UDYAM-AP-04-0114430.
-        </p>
+          © {new Date().getFullYear()} Yasin Digital Solutions.</p>
       </div>
     </footer>
   );
@@ -199,9 +199,9 @@ function Footer() {
 export default function App() {
   return (
     <>
-      <Nav />
+      <a href="#content" className="skip">Skip to content</a><Nav />
 
-      <main>
+      <MotionConfig reducedMotion="user" transition={{type:"spring", stiffness:380,damping:30,mass:0.8}}><main id="content" tabIndex={-1}><Suspense fallback={<p role="status" className="container">Opening workspace…</p>}>
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/about" element={<About />} />
@@ -314,7 +314,7 @@ export default function App() {
 
           <Route path="*" element={<NotFound />} />
         </Routes>
-      </main>
+      </Suspense></main></MotionConfig>
 
       <Footer />
     </>

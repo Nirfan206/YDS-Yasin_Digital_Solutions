@@ -1,24 +1,26 @@
+import { Tasks } from "./Tasks";
 import { useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { api, apiUrl, fmtDate, monthName } from "../api";
 import { Badge, Empty, ErrorBox, Loading, Pager, tone, useLoad, useToast, confirmDo } from "../ui";
 import { AcademyAdmin } from "./AcademyAdmin";
 
-const TABS = ["Overview", "Applications", "Enrollments", "Certificates", "Internships", "Academy", "Inquiries", "Messages", "Employees & Payslips", "Users", "Content"] as const;
+const TABS = ["Overview", "Tasks", "Applications", "Enrollments", "Certificates", "Internships", "Academy", "Inquiries", "Messages", "Employees & Payslips", "Users", "Content"] as const;
 type Tab = (typeof TABS)[number];
 const nm = (u: any) => u?.profile?.fullName || u?.email || "";
 
 export function Admin() {
+  const [query, setQuery] = useState("");
   const [tab, setTab] = useState<Tab>("Overview");
   return (
     <section className="block"><div className="container">
       <h1>Admin Console</h1>
-      <div className="tabs" role="tablist">{TABS.map((t) => <button key={t} className={t === tab ? "on" : ""} onClick={() => setTab(t)}>{t}</button>)}</div>
+      <div className="console"><nav className="tabs" aria-label="Administration"><input type="search" aria-label="Find admin section" placeholder="Find section" value={query} onChange={e=>setQuery(e.target.value)}/>{TABS.filter(t=>t.toLowerCase().includes(query.trim().toLowerCase())).map((t) => <button key={t} aria-pressed={tab===t} className={t === tab ? "on" : ""} onClick={() => setTab(t)}>{t}</button>)}</nav><div><h2>{tab}</h2>{tab==="Tasks" && <Tasks admin/>}
       {tab === "Overview" && <Overview />}{tab === "Applications" && <Applications />}{tab === "Enrollments" && <Enrollments />}
       {tab === "Certificates" && <Certificates />}{tab === "Internships" && <InternshipsAdmin />}{tab === "Inquiries" && <Inquiries />}
       {tab === "Academy" && <AcademyAdmin />}
       {tab === "Messages" && <Messages />}{tab === "Employees & Payslips" && <Hr />}{tab === "Users" && <Users />}{tab === "Content" && <Content />}
-    </div></section>
+    </div></div></div></section>
   );
 }
 

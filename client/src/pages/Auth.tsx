@@ -13,7 +13,7 @@ export function Login() {
   }
   return (
     <section className="block"><div className="container">
-      <h1>Login</h1>
+      <img src="/yds.png" width="80" height="80" alt="Yasin Digital Solutions"/><h1>Login</h1>
       <form className="f" onSubmit={submit}>
         <label className="l">Email<input name="email" type="email" required autoComplete="username" /></label>
         <label className="l">Password<input name="password" type="password" required autoComplete="current-password" /></label>
@@ -35,7 +35,7 @@ export function Register() {
   }
   return (
     <section className="block"><div className="container">
-      <h1>Student Registration</h1>
+      <img src="/yds.png" width="80" height="80" alt="Yasin Digital Solutions"/><h1>Student Registration</h1>
       <form className="f" onSubmit={submit}>
         <label className="l">Full name<input name="fullName" required minLength={2} maxLength={100} /></label>
         <label className="l">Email<input name="email" type="email" required autoComplete="username" /></label>
