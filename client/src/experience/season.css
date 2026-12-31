@@ -1,0 +1,237 @@
+.launch {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  min-height: 100svh;
+  background: #080807;
+  color: #f6f4ee;
+  text-align: center;
+  padding: 26px 15px;
+}
+.launch::before,
+.launch::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+.launch::before {
+  background:
+    linear-gradient(#ebc45d0a 1px, transparent 1px),
+    linear-gradient(90deg, #ebc45d0a 1px, transparent 1px),
+    radial-gradient(ellipse at 50% 90%, #9d6b161e, transparent 65%);
+  background-size:
+    52px 52px,
+    52px 52px,
+    100% 100%;
+}
+.launch::after {
+  background: radial-gradient(ellipse at center, #080807 8%, transparent 75%);
+}
+.orbits {
+  position: absolute;
+  z-index: -2;
+  width: max(78vw, 730px);
+  aspect-ratio: 1;
+  animation: turn 88s linear infinite;
+}
+.orbits i {
+  position: absolute;
+  inset: 4%;
+  border: 1px solid #eac46535;
+  border-radius: 50%;
+}
+.orbits i:nth-child(2) {
+  inset: 9%;
+  transform: rotate(88deg);
+  border-style: dashed;
+}
+.orbits i:nth-child(3) {
+  inset: 15%;
+  transform: rotate(155deg);
+}
+.orbits i:nth-child(4) {
+  inset: 21%;
+  transform: rotate(245deg);
+}
+.orbits i:before,
+.orbits i:after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: -3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #edc75c;
+  box-shadow: 0 0 20px 5px #ffbe2455;
+}
+.orbits i:after {
+  left: 100%;
+}
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.invitation img,
+.invitation small {
+  display: block;
+  margin: auto;
+}
+.invitation small,
+.invitation a,
+.launch em {
+  color: #e8cd7a;
+  font-style: normal;
+}
+.invitation small {
+  margin: 14px auto 22px;
+  font-size: clamp(10px, 1vw, 13px);
+  letter-spacing: 0.19em;
+}
+.invitation h1 {
+  font-size: clamp(28px, 5vw, 76px);
+  letter-spacing: -0.054em;
+  line-height: 1.07;
+}
+.invitation p {
+  color: #c3c1bb;
+  font-size: clamp(14px, 1.25vw, 18px);
+}
+.invitation h1,
+.invitation img,
+.clock b,
+.season {
+  animation: arrive 0.48s ease-out;
+}
+.clock {
+  margin: clamp(28px, 6vh, 66px) auto;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border-block: 1px solid #d4af3750;
+  padding: 24px 0;
+  max-width: 750px;
+}
+.clock div + div {
+  border-left: 1px solid #d4af373a;
+}
+.clock b {
+  display: block;
+  font-size: clamp(26px, 6vw, 88px);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  font-weight: 500;
+  animation-duration: 0.28s;
+}
+.clock span {
+  font: clamp(9px, 1vw, 13px) monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: #e8cd7a;
+}
+.greeting {
+  background: #191508;
+  color: #ffe4a0;
+  font-size: 14px;
+  text-align: center;
+  padding: 7px 20px;
+}
+.pongal .greeting {
+  background: #3b190a;
+}
+.edges {
+  position: fixed;
+  top: 105px;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+  z-index: 2;
+}
+.ornament {
+  width: min(5vw, 68px);
+  opacity: 0.7;
+  overflow: visible;
+}
+.sample {
+  position: relative;
+  min-height: 165px;
+  background: #090909;
+}
+.sample .edges {
+  position: absolute;
+  top: 42px;
+}
+.sample .ornament {
+  width: 78px;
+}
+.spark {
+  animation: burst 2.5s ease-out 3;
+  transform-origin: 50px 50px;
+}
+.ornament + .ornament .spark {
+  animation-delay: 0.6s;
+}
+@keyframes burst {
+  0% {
+    opacity: 0;
+    transform: scale(0.1);
+  }
+  25% {
+    opacity: 1;
+  }
+  85%,
+  100% {
+    opacity: 0;
+    transform: scale(1.1) translateY(4px);
+  }
+}
+.pongal .ornament {
+  animation: kite 4s ease-in-out alternate 4;
+}
+@keyframes kite {
+  to {
+    transform: translateY(14px) rotate(7deg);
+  }
+}
+@media (max-width: 1100px) {
+  .edges {
+    top: 120px;
+  }
+  .ornament {
+    width: 22px;
+  }
+}
+@media (max-width: 600px) {
+  .edges {
+    top: 150px;
+  }
+  .ornament {
+    width: 14px;
+  }
+  .invitation img {
+    width: 84px;
+    height: 84px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .season.off .edges {
+    display: none;
+  }
+}
+@media (forced-colors: active) {
+  .orbits,
+  .edges {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .season .spark {
+    animation: none !important;
+  }
+}

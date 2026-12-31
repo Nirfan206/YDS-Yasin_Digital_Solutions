@@ -82,7 +82,7 @@ img,video,iframe,pre,.tablewrap{max-width:100%}pre{overflow:auto}
 .console>nav{display:grid;align-content:start;position:sticky;top:86px;max-height:calc(100dvh - 94px);overflow:auto;margin:0}
 .console>nav button{text-align:left}
 footer{border-top:1px solid #333}footer a{color:#bbb;line-height:2}
-main>section{animation:enter .22s ease-out}
+
 @keyframes enter{from{opacity:.86;transform:translateY(5px)}}
 @media(max-width:1320px){.nav .burger{display:inline-flex}.links{justify-content:flex-start;flex-wrap:nowrap}}
 @media(max-width:800px){.spread,.console,.folio article:has(img){grid-template-columns:1fr}.blueprint{max-width:340px}.steps{grid-template-columns:1fr 1fr}.console>nav{position:static;display:flex;max-height:none}.directory a.card{grid-template-columns:auto 1fr}.directory p{grid-column:2}.nav .row{gap:4px;justify-content:end}.nav .bar{gap:5px}.btn.sm{padding:5px 7px}.logo img{width:56px;height:56px}section.block{padding:32px 0}.card{padding:14px}input,select,textarea{font-size:16px}}

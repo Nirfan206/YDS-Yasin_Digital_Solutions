@@ -1,3 +1,4 @@
+import {experience,manage} from "./experience";
 
 import express from "express";
 import helmet from "helmet";
@@ -128,6 +129,8 @@ app.use("/api", publicRouter);
 app.use("/api", publicInternships);
 
 app.use("/api", publicContent);
+app.use("/api/experience",experience);
+adminRouter.use("/experience",manage);
 
 app.use("/api/me", meRouter);
 

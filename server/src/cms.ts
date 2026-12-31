@@ -1,3 +1,4 @@
+import {scheduleKey} from "./experience";
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "./db";
@@ -31,7 +32,7 @@ publicContent.get("/blog/:slug", asyncHandler(async (req, res) => {
   res.json(row);
 }));
 publicContent.get("/settings", asyncHandler(async (_req, res) => {
-  const rows = await prisma.siteSetting.findMany();
+  const rows = await prisma.siteSetting.findMany({where:{key:{not:scheduleKey}}});
   res.json(Object.fromEntries(rows.map((r) => [r.key, r.value])));
 }));
 
@@ -77,9 +78,10 @@ crud("blog", "blogPost", z.object({ slug, title: z.string().min(2).max(200), exc
   status: z.enum(["DRAFT", "PUBLISHED"]) }), { createdAt: "desc" },
   (d, req) => ({ ...d, ...(d.status === "PUBLISHED" ? { publishedAt: new Date() } : {}), ...(req.method === "POST" ? { authorId: req.user!.id } : {}) }));
 
-adminCms.get("/settings", asyncHandler(async (_req, res) => { res.json(await prisma.siteSetting.findMany({ orderBy: { key: "asc" } })); }));
+adminCms.get("/settings", asyncHandler(async (_req, res) => { res.json(await prisma.siteSetting.findMany({where:{key:{not:scheduleKey}}, orderBy: { key: "asc" } })); }));
 adminCms.put("/settings/:key", asyncHandler<AuthedRequest>(async (req, res) => {
   const key = z.string().regex(/^[a-z0-9_.-]{2,60}$/).parse(req.params.key);
+  if (key===scheduleKey) return res.status(403).json({error:"Use Global Experience"});
   const { value } = z.object({ value: z.any() }).parse(req.body);
   const row = await prisma.siteSetting.upsert({ where: { key }, update: { value }, create: { key, value } });
   await audit(req.user!.id, "SETTING_UPDATED", key);

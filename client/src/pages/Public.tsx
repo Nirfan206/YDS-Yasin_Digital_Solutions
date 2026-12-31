@@ -1,7 +1,7 @@
 import { FormEvent, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { Portfolio, Blueprint, Process, Practice } from "./Engineering";
-import { motion } from "framer-motion";
+import {Hero,Stage,Magnetic,Reveal,Diagram} from "../Motion";
 import { Code2, Globe, Smartphone, Brain, Cloud, GraduationCap } from "lucide-react";
 import { api, fmtDate } from "../api";
 import { Empty, ErrorBox, Loading, useLoad } from "../ui";
@@ -22,21 +22,21 @@ export function Home() {
   const ints = useLoad(() => api<any[]>("/internships"));
   return (
     <>
-      <section className="hero"><div className="container spread">
+      <Hero><div className="container spread">
 <div><small>YASIN DIGITAL SOLUTIONS &nbsp; / &nbsp; GUNTUR, IN</small>
-<h1>Engineering digital solutions.<br/><em>Building what’s next.</em></h1>
-<p>We build software, mobile applications and practical AI tools for businesses and educational institutions.</p>
-<div className="row"><Link className="btn primary" to="/services">Explore Our Services →</Link><Link className="btn" to="/quote">Start a Project</Link></div></div>
-<Blueprint/></div></section>
+<h1><span className="line">Engineering Digital Solutions.</span> <em className="line">Building What's Next.</em></h1>
+<p>Yasin Digital Solutions creates intelligent software, modern digital products and practical AI-powered systems for businesses and institutions.</p>
+<div className="row"><Magnetic to="/services">Explore Services →</Magnetic><Link className="btn" to="/quote">Start a Project</Link></div></div>
+<Stage><Blueprint/></Stage></div></Hero>
 <Section title="Engineering from Guntur" sub="Founded in 2025 by Nanasana Irfan, YDS brings software development and project-based technical training together in Andhra Pradesh."><Link to="/company">Meet the company →</Link></Section>
 <Section title="Services" alt>
         {svc.loading ? <Loading /> : svc.error ? <ErrorBox text={svc.error} /> : !svc.data?.length ? <Empty text="Services will appear here once published." /> :
           <div className="directory">{svc.data.map((s,i) => (
-            <motion.div key={s.id} initial={{opacity:0.85,y:5}} whileInView={{opacity:1,y:0}} viewport={{once:true}} transition={{delay:Math.min(i,5)*.04}}><Link to={`/services/${s.slug}`} className="card"><div style={{ color: "var(--brand)" }}>{icons[s.slug] || <Code2 />}</div><h3>{s.title}</h3><p className="muted">{s.summary}</p></Link></motion.div>))}</div>}
+            <Reveal key={s.id} index={i}><Link to={`/services/${s.slug}`} className="card"><div style={{ color: "var(--brand)" }}>{icons[s.slug] || <Code2 />}</div><h3>{s.title}</h3><p className="muted">{s.summary}</p></Link></Reveal>))}</div>}
       </Section>
       <Section title="Selected projects"><Portfolio featured/><Link to="/projects">Full portfolio →</Link></Section>
 <Section title="Engineering capabilities" sub="From Android screens and web interfaces to APIs, data modelling and cloud deployment." alt>
-<h3>Technology stack</h3><div className="tags">{["React","TypeScript","Kotlin","Spring Boot","Python","PostgreSQL","Docker"].map(x=><span className="tag" key={x}>{x}</span>)}</div></Section>
+<Blueprint/><h3>Technology stack</h3><div className="tags">{["React","TypeScript","Kotlin","Spring Boot","Python","PostgreSQL","Docker"].map(x=><span className="tag" key={x}>{x}</span>)}</div></Section>
 <Section title="How we build"><Process/></Section>
 <Section title="YDS Academy" sub="Explore course outlines and fees, or continue your lessons in the student dashboard."><Link className="btn" to="/academy">Browse courses →</Link></Section>
 <Section title="Internships and training" sub="Learn by building real projects with mentor guidance." alt>
@@ -45,9 +45,9 @@ export function Home() {
         <p style={{ marginTop: 16 }}><Link className="btn primary" to="/internships">See all internships</Link></p>
       </Section>
       <Section title="Why work with YDS?" sub="Discuss your workflow directly with a Guntur-based team. Agree on scope and deliverables before development, then review the working software before handover."><Link to="/contact">Contact YDS →</Link></Section>
-      <Section title="Have a project in mind?" alt>
+      <Section title="Have a project in mind?" alt><Reveal>
         <p className="sub">Tell us what you need and we will respond with next steps.</p>
-        <Link className="btn primary" to="/quote">Request a Quote</Link>
+        <Link className="btn primary" to="/quote">Request a Quote</Link></Reveal>
       </Section>
     </>
   );
@@ -55,7 +55,7 @@ export function Home() {
 
 
 export const About = () => (
-  <Page title="About Us">
+  <Page title="About Us"><Blueprint/><Process/>
     <p>
       Yasin Digital Solutions (YDS) is an IT and technology services
       enterprise based in Kommuru, Kakumanu Mandal, Guntur District,
@@ -269,7 +269,7 @@ export function Services() {
   return (
     <Section title="Services" sub="Choose a service to see what is included and request a quotation.">
       {loading ? <Loading /> : error ? <ErrorBox text={error} /> : !data?.length ? <Empty text="No services published yet." /> :
-        <div className="grid">{data.map((s) => <Link key={s.id} to={`/services/${s.slug}`} className="card"><div style={{ color: "var(--brand)" }}>{icons[s.slug] || <Code2 />}</div><h3>{s.title}</h3><p className="muted">{s.summary}</p></Link>)}</div>}
+        <div className="grid">{data.map((s,i) => <Reveal index={i} key={s.id}><Link to={`/services/${s.slug}`} className="card"><div style={{ color: "var(--brand)" }}>{icons[s.slug] || <Code2 />}</div><h3>{s.title}</h3><p className="muted">{s.summary}</p></Link></Reveal>)}</div>}
     <Practice/></Section>
   );
 }
@@ -281,7 +281,7 @@ export function ServiceDetail() {
   if (error || !data) return <Page title="Service not found"><ErrorBox text={error || "Not found"} /><Link to="/services">Back to services</Link></Page>;
   return (
     <Section title={data.title} sub={data.summary}>
-      <p style={{ maxWidth: 760 }}>{data.description}</p>
+      <Diagram><svg viewBox="0 0 400 70" width="100%" aria-hidden>{data.features.map((f:string,i:number)=><g key={f}><path d={`M0 35 H${i*42+20} l24 ${i%2?25:-25} H400`} fill="none" stroke="var(--brand)" strokeDasharray="7 4"/></g>)}</svg></Diagram><p style={{ maxWidth: 760 }}>{data.description}</p>
       <h3>What is included</h3>
       <div className="grid">{data.features.map((f: string) => <div className="card" key={f}>{f}</div>)}</div>
       {data.technologies.length > 0 && <><h3>Technologies</h3><div className="tags">{data.technologies.map((t: string) => <span className="tag" key={t}>{t}</span>)}</div></>}

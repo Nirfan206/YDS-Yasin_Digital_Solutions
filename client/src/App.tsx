@@ -1,5 +1,6 @@
+import {Progress,spring,useQuiet} from "./Motion";
 import { lazy, Suspense } from "react";
-import { MotionConfig } from "framer-motion";
+import { MotionConfig,motion } from "motion/react";
 import { useEffect, useState } from "react";
 import {
   Link,
@@ -46,6 +47,7 @@ const AIWorkforce = lazy(() => import("./pages/AIWorkforce").then(m => ({default
 import { Academy, AcademyCourse, AcademyDashboard } from "./pages/Academy";
 import { AcademyVerify } from "./pages/AcademyVerify";
 
+const Manage=lazy(()=>import("./experience/Manage").then(m=>({default:m.Manage})));
 function Nav() {
   const { me, logout } = useAuth();
   const [open, setOpen] = useState(false);
@@ -57,6 +59,7 @@ function Nav() {
   );
 
   const loc = useLocation();
+  useEffect(()=>{const onScroll=()=>document.querySelector("header.nav")?.classList.toggle("raised",scrollY>24);onScroll();window.addEventListener("scroll",onScroll,{passive:true});return()=>window.removeEventListener("scroll",onScroll)},[])
 
   useEffect(() => {
     document.documentElement.dataset.theme = dark ? "dark" : "light";
@@ -197,12 +200,14 @@ function Footer() {
 }
 
 export default function App() {
+  const quiet=useQuiet(), location=useLocation();
   return (
     <>
-      <a href="#content" className="skip">Skip to content</a><Nav />
+      <a href="#content" className="skip">Skip to content</a><Nav />{!quiet&&<Progress/>}
 
-      <MotionConfig reducedMotion="user" transition={{type:"spring", stiffness:380,damping:30,mass:0.8}}><main id="content" tabIndex={-1}><Suspense fallback={<p role="status" className="container">Opening workspace…</p>}>
+      <MotionConfig reducedMotion="user" transition={quiet?{duration:0}:spring}><motion.main key={location.pathname} initial={quiet||location.pathname==="/"?false:{opacity:.65,y:8}} animate={{opacity:1,y:0}} id="content" tabIndex={-1}><Suspense fallback={<p role="status" className="container">Opening workspace…</p>}>
         <Routes>
+          <Route path="/admin/experience" element={<Protected role="ADMIN"><Manage/></Protected>}/>
           <Route path="/" element={<Home />} />
           <Route path="/about" element={<About />} />
           <Route path="/company" element={<Company />} />
@@ -314,7 +319,7 @@ export default function App() {
 
           <Route path="*" element={<NotFound />} />
         </Routes>
-      </Suspense></main></MotionConfig>
+      </Suspense></motion.main></MotionConfig>
 
       <Footer />
     </>

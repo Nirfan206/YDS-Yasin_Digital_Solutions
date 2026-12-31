@@ -1,3 +1,4 @@
+import {Reveal,Review} from "../Motion";
 import { FormEvent, useState } from "react";
 import { api } from "../api";
 import {
@@ -205,7 +206,7 @@ export function Tasks({ admin = false }: { admin?: boolean }) {
       {!data.total && <Empty text="No assignments yet." />}
       {data.items.map(
         ({ id, status, enrollment, task, submissions: [last] }) => (
-          <article key={id} className="card" style={{ marginBottom: 12 }}>
+          <Reveal key={id}><article className="card" style={{ marginBottom: 12 }}>
             <div className="row">
               <Badge tone={tone(status)}>{status.replace(/_/g, " ")}</Badge>
               <small>{task.priority}</small>
@@ -263,7 +264,7 @@ export function Tasks({ admin = false }: { admin?: boolean }) {
               </>
             )}
             {admin && last?.status === "PENDING" && (
-              <form className="f" onSubmit={(e) => save(e, last.id)}>
+              <Review><form className="f" onSubmit={(e) => save(e, last.id)}>
                 <label>
                   Decision
                   <select name="status">
@@ -280,7 +281,7 @@ export function Tasks({ admin = false }: { admin?: boolean }) {
                 <button className="btn primary" disabled={busy}>
                   Save review
                 </button>
-              </form>
+              </form></Review>
             )}
             {!admin &&
               enrollment.status === "ACTIVE" &&
@@ -309,7 +310,7 @@ export function Tasks({ admin = false }: { admin?: boolean }) {
                   </button>
                 </form>
               )}
-          </article>
+          </article></Reveal>
         ),
       )}
       <Pager page={page} total={data.total} onPage={setPage} />
