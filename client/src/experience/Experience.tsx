@@ -1,7 +1,8 @@
 import { ReactNode, useCallback, useEffect, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { apiUrl } from "../api";
-import { useAuth } from "../auth";
+import { motion } from "motion/react";
+import { useQuiet } from "../Motion";
 import "./season.css";
 import { Midnight } from "./Midnight";
 
@@ -107,6 +108,49 @@ export function Celebrations({
   );
 }
 
+function Sky() {
+  return (
+    <div className="sky" aria-hidden="true">
+      <svg viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice">
+        {[0, 1].map((side) => (
+          <g
+            key={side}
+            transform={side ? "translate(1200 800) rotate(180)" : undefined}
+          >
+            <path
+              d="M0 35L164 124 77 282 0 227M164 124L303 0M77 282L185 422 30 540 77 282 0 390M185 422L0 730M30 540L200 800M0 35L77 282"
+              fill="none"
+              stroke="#ce9e45"
+              strokeWidth=".8"
+              opacity=".38"
+            />
+            {[
+              [164, 124],
+              [77, 282],
+              [185, 422],
+              [30, 540],
+            ].map(([x, y]) => (
+              <circle key={x} cx={x} cy={y} r="3" fill="#edcf87" />
+            ))}
+          </g>
+        ))}
+      </svg>
+      {Array.from({ length: 54 }, (_, i) => (
+        <i
+          key={i}
+          style={{
+            left: ((i * 37) % 101) + "%",
+            top: ((i * i * 17) % 103) + "%",
+            animationDelay: -i * 0.87 + "s",
+            animationDuration: 9 + (i % 11) + "s",
+          }}
+        />
+      ))}
+      <span />
+      <span />
+    </div>
+  );
+}
 function Launch({
   remaining,
   offline,
@@ -114,6 +158,7 @@ function Launch({
   remaining: number | null;
   offline: boolean;
 }) {
+  const quiet = useQuiet();
   const seconds = Math.max(0, Math.ceil((remaining ?? 0) / 1000));
   const values = [
     Math.floor(seconds / 86400),
@@ -123,6 +168,7 @@ function Launch({
   ];
   return (
     <main className="launch">
+      <Sky />
       <div className="orbits" aria-hidden>
         {[0, 1, 2, 3].map((i) => (
           <i key={i} />
@@ -145,9 +191,14 @@ function Launch({
         <div className="clock" role="timer" aria-live="off">
           {["Days", "Hours", "Minutes", "Seconds"].map((unit, i) => (
             <div key={unit}>
-              <b key={values[i]}>
+              <motion.b
+                key={remaining === null ? "sync" : values[i]}
+                initial={quiet ? false : { opacity: 0.4, y: 10, rotateX: -34 }}
+                animate={{ opacity: 1, y: 0, rotateX: 0 }}
+                transition={{ duration: 0.35, ease: "easeOut" }}
+              >
                 {remaining === null ? "—" : String(values[i]).padStart(2, "0")}
-              </b>
+              </motion.b>
               <span>{unit}</span>
             </div>
           ))}
@@ -166,16 +217,14 @@ function Launch({
 
 type Sync = { now: number; events: Occasion[] | null };
 export function ExperienceProvider({ children }: { children: ReactNode }) {
-  const { me } = useAuth();
   const path = useLocation().pathname.toLowerCase().replace(/\/+$/, "") || "/";
   const operational =
     /^\/(login|register|admin|portal|apply|ai-workforce|verify|academy\/(dashboard|verify))(\/|$)/.test(
       path,
-    ) ||
-    (!!me && path.startsWith("/academy/"));
+    );
   const [time, setTime] = useState<number | null>(null);
   const navigate = useNavigate();
-  const publicVisitor = !operational && me?.role !== "ADMIN";
+  const publicVisitor = !operational;
   const [awaitingLaunch, setAwaitingLaunch] = useState(false);
   // Arm only after a confirmed pre-launch timestamp on a gated route.
   // A cold visit after midnight must preserve the requested URL.
@@ -195,10 +244,17 @@ export function ExperienceProvider({ children }: { children: ReactNode }) {
       live = true,
       request: AbortController | undefined;
     let refresh: number, tick: number;
+    let retry = 12000;
     function update() {
       clearTimeout(tick);
       if (!live || document.hidden || anchor === undefined) return;
-      const now = anchor + performance.now() - stamp;
+      const now = anchor + Math.floor(performance.now() - stamp);
+      // Elapsed time interpolates digits only. A new server sample must authorize launch.
+      if (anchor < launch && now >= launch) {
+        setTime(null);
+        void sync();
+        return;
+      }
       setTime(now);
       const next = [
         launch,
@@ -213,6 +269,7 @@ export function ExperienceProvider({ children }: { children: ReactNode }) {
     let eventsRef: Occasion[] = [];
     async function sync() {
       clearTimeout(refresh);
+      clearTimeout(tick);
       request?.abort();
       const ctrl = (request = new AbortController());
       const timeout = setTimeout(() => ctrl.abort(), 8000);
@@ -224,12 +281,16 @@ export function ExperienceProvider({ children }: { children: ReactNode }) {
         if (!response.ok) throw Error();
         const data: Sync = await response.json();
         if (
-          !Number.isFinite(data.now) ||
+          !Number.isSafeInteger(data.now) ||
+          data.now <= 0 ||
           (data.events !== null && !Array.isArray(data.events))
         )
           throw Error();
         if (!live || ctrl !== request) return;
+        if (anchor === undefined && data.now === launch)
+          setAwaitingLaunch(true);
         anchor = data.now;
+        retry = 60000;
         stamp = performance.now();
         if (data.events) {
           eventsRef = data.events;
@@ -238,19 +299,20 @@ export function ExperienceProvider({ children }: { children: ReactNode }) {
         setOffline(false);
         update();
       } catch {
-        if (live && ctrl === request) setOffline(true);
+        if (live && ctrl === request) {
+          setOffline(true);
+          retry = 4000;
+          if (anchor === undefined || anchor < launch) setTime(null);
+          else update();
+        }
       } finally {
         clearTimeout(timeout);
         if (live && ctrl === request && !document.hidden)
-          refresh = window.setTimeout(
-            sync,
-            anchor === undefined ? 12000 : 60000,
-          );
+          refresh = window.setTimeout(sync, retry);
       }
     }
     function resume() {
       if (!document.hidden) {
-        update();
         void sync();
       } else {
         clearTimeout(refresh);

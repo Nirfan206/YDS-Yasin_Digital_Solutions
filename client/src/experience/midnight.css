@@ -59,7 +59,7 @@
 .midnight-welcome p {
   font-size: clamp(15px, 1.65vw, 26px);
   margin: 18px 0;
-  animation: ignite 0.6s 0.35s both;
+  animation: ignite 0.6s 0.65s both;
 }
 .midnight-services h2 {
   font-size: clamp(18px, 2vw, 30px);
@@ -68,28 +68,53 @@
   letter-spacing: 0.08em;
 }
 .midnight-services ul {
-  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  width: min(1080px, 90vw);
   list-style: none;
+  padding: 0;
   margin: 0 auto;
-  min-width: min(76vw, 580px);
 }
 .midnight-services li {
-  font-size: clamp(17px, 2.25vw, 32px);
-  border-top: 1px solid #d4af3744;
-  padding: 9px;
-  animation: ignite 0.5s both;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 14px;
+  min-height: 136px;
+  background: linear-gradient(135deg, #362910aa, #10100ff0);
+  border: 1px solid #eccc724d;
+  border-radius: 12px;
+  box-shadow: inset 0 1px #ffda7e16;
+  padding: 14px 9px;
+  animation: ignite 0.6s both;
+  font-weight: 550;
+  line-height: 1.3;
 }
-.midnight-services li:nth-child(2) {
-  animation-delay: 0.15s;
+.midnight-services svg {
+  color: #ecc76f;
 }
-.midnight-services li:nth-child(3) {
-  animation-delay: 0.3s;
+.midnight-copy {
+  width: 100%;
 }
-.midnight-services li:nth-child(4) {
-  animation-delay: 0.45s;
-}
-.midnight-services li:nth-child(5) {
-  animation-delay: 0.6s;
+@media (max-width: 760px) {
+  .midnight-services ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+  }
+  .midnight-services li {
+    min-height: 84px;
+    padding: 7px;
+    font-size: 14px;
+    gap: 6px;
+  }
+  .midnight {
+    padding: 15px 12px 60px;
+  }
+  .midnight-logo {
+    width: 94px;
+  }
 }
 .midnight button {
   position: absolute;
@@ -144,6 +169,8 @@
   }
   .midnight-services li {
     padding: 4px;
-    font-size: 16px;
+    min-height: 66px;
+    font-size: 14px;
+    gap: 4px;
   }
 }
