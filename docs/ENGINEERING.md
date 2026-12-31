@@ -15,6 +15,6 @@ Academy batches and AI AgentTask records remain separate. Standard internships a
 ## Release checklist
 
 1. Use Node 22. In each package run npm install and npm run build. In server also run npx prisma validate, npx prisma generate and npm test. No new project dependencies or environment keys.
-2. Verify the existing Render client API origin, allowed client origin, server secrets, database schema and private Academy bucket in staging. The current start:render script pushes schema and seeds on startup. Review those operations separately before any merge or automatic deploy. For an already provisioned staging database use npm start in server to run only the API and worker.
+2. Verify the existing Render client API origin, allowed client origin, server secrets, database schema and private Academy bucket in staging. The start:render script requires a provisioned database and runs the API and worker without pushing schema or seeding.
 3. With isolated staging accounts, assign to two enrollments, submit as one, request changes, resubmit, approve, and check the other account remains independent. Test course payment review, lesson access, certificate issuance, employee access and real AI logs. Check a populated site on iOS and Android and measure Web Vitals. Local Chrome checks used stub responses, without live payments or agent runs.
 4. After review deploy API before client. Keep the previous builds available for rollback. No production migration or deployment was performed.

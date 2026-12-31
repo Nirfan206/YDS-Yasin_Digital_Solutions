@@ -10,7 +10,7 @@
     "build": "prisma generate && tsc",
     "test": "tsx --test test/*.test.ts",
     "start": "node dist/index.js",
-    "start:render": "prisma db push && tsx prisma/seed.ts && node dist/index.js",
+    "start:render": "node dist/index.js",
     "seed": "tsx prisma/seed.ts",
     "postinstall": "prisma generate"
   },
@@ -34,6 +34,6 @@
     "qrcode": "^1.5.4",
     "tsx": "^4.19.0",
     "typescript": "^5.6.0",
-    "zod": "^3.23.8"
+    "zod": "^4.6.7"
   }
 }

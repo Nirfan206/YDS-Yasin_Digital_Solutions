@@ -132,8 +132,8 @@ client/
 
 ## 9. Deployment
 
-Render web service (`render.yaml`, root dir `server`, Node 20) + Neon Postgres + a static site for the client. `start:render` runs `prisma db push`, seeds the admin, then starts the API. Move to `prisma migrate deploy` once the schema stabilises.
+Render web service (`render.yaml`, root dir `server`, Node 20) + Neon Postgres + a static site for the client. The start:render script starts the compiled API only. Review schema changes and initial provisioning separately.
 
 ## 10. Applying this schema to the existing database
 
-Everything is additive: new tables, new nullable or defaulted columns, one new enum value (`InquiryStatus.REJECTED`) and one new foreign key (`Certificate.issuedById → User.id`). `prisma db push` applies it without data loss. The foreign key fails only if an existing certificate points to a user ID that does not exist.
+Compare the target schema and constraints with the proposed changes and verify backups before any separately authorized migration.
