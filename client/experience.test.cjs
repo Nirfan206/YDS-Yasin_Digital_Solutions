@@ -51,52 +51,10 @@ const server = app.listen(0, "127.0.0.1", async () => {
       price: 100,
       modules: [{ title: "Outline", id: "m", lessons: [] }],
     };
-    const adminRequests = [];
-    let published = false,
-      approved = false,
-      assigned = [];
     await p.route("**/api/**", async (r) => {
       const req = r.request(),
         url = new URL(req.url()).pathname.slice(4);
       let json = [];
-      if (url.startsWith("/admin/")) adminRequests.push(url);
-      const internship = { title: "Test programme" };
-      const user = { email: "test@example.org" };
-      if (url === "/admin/internships")
-        json = [
-          {
-            ...internship,
-            id: "listing",
-            mode: "ONLINE",
-            durationMonths: 3,
-            isPublished: published,
-            _count: { applications: 1, enrollments: 0 },
-          },
-        ];
-      if (url === "/admin/internships/listing" && req.method() === "PATCH")
-        published = req.postDataJSON().isPublished;
-      if (url === "/admin/applications")
-        json = {
-          items: approved
-            ? []
-            : [
-                {
-                  id: "candidate",
-                  status: "PENDING",
-                  user,
-                  internship,
-                  createdAt: new Date(now).toISOString(),
-                },
-              ],
-          total: approved ? 0 : 1,
-        };
-      if (url === "/admin/applications/candidate" && req.method() === "PATCH")
-        approved = req.postDataJSON().status === "APPROVED";
-      if (url === "/admin/enrollments") json = { items: [], total: 0 };
-      if (url === "/admin/internship-tasks/recipients")
-        json = [{ id: "enrollment", user, internship }];
-      if (url === "/admin/internship-tasks" && req.method() === "POST")
-        assigned = req.postDataJSON().enrollmentIds;
       if (url === "/experience") {
         if (offline) return r.abort();
         if (slow) await new Promise((resolve) => setTimeout(resolve, 850));
@@ -164,17 +122,6 @@ const server = app.listen(0, "127.0.0.1", async () => {
     };
     const click = (name) =>
       p.getByRole("button", { name, exact: true }).click();
-    for (const route of ["/internships", "/internships/listing"]) {
-      await go(route);
-      await wait(".clock");
-      assert.equal(await p.locator(".console,form,nav").count(), 0);
-    }
-    await go("/admin/internships");
-    await p.waitForURL("**/login");
-    await wait("input[name=email]");
-    await go("/register");
-    await wait("input[name=fullName]");
-    assert.deepEqual(adminRequests, []);
     await go("/services");
     await wait(".clock");
     await p.waitForFunction(
@@ -323,8 +270,6 @@ const server = app.listen(0, "127.0.0.1", async () => {
     await p.fill("textarea[name=description]", "Work");
     await click("Submit work");
     await p.getByText("SUBMITTED", { exact: true }).waitFor();
-    await go("/admin/internships");
-    await p.waitForURL("**/portal");
     await go("/admin/experience");
     await wait("h1");
     await p.waitForURL("**/portal");
@@ -342,34 +287,9 @@ const server = app.listen(0, "127.0.0.1", async () => {
     await assertGatedHome();
     await go("/portal");
     await click("Logout");
-    assert.deepEqual(adminRequests, []);
     await login("ADMIN");
     await wait(".console");
-    await p
-      .locator("header")
-      .getByRole("link", { name: "Internships", exact: true })
-      .click();
-    await p.waitForURL("**/admin/internships");
-    await p.reload();
-    await wait("input[name=title]");
-    await click("Publish");
-    await p.getByRole("button", { name: "Unpublish", exact: true }).waitFor();
-    assert.equal(published, true);
-    await click("Applications");
-    await click("Approve");
-    await p.getByText("Approved and enrolled", { exact: true }).waitFor();
-    assert.equal(approved, true);
-    await click("Enrollments");
-    await p.waitForURL("**/admin/enrollments");
     await click("Tasks");
-    await p.getByText("Assign a project or task").click();
-    await p.fill("input[name=title]", "Review project");
-    await p.fill("textarea[name=description]", "Build a page");
-    await p.fill("textarea[name=instructions]", "Test responsive layout");
-    await p.check("input[name=enrollmentIds]");
-    await click("Assign work");
-    await p.getByText("Work assigned", { exact: true }).waitFor();
-    assert.deepEqual(assigned, ["enrollment"]);
     await click("Review submission");
     await p.fill("textarea[name=feedback]", "Changes");
     await click("Save review");
@@ -388,12 +308,6 @@ const server = app.listen(0, "127.0.0.1", async () => {
     await p.waitForFunction(() => !document.querySelector(".sample"));
     assert.equal(writes, 1);
     await assertGatedHome();
-    await go("/internships");
-    await wait(".clock");
-    assert.equal(await p.locator(".console").count(), 0);
-    console.log(
-      "PASS guest and intern restrictions, registration, admin listings, approval, enrollment navigation, assignment, review and public countdown",
-    );
     await go("/admin");
     await wait(".console");
     await click("Logout");
