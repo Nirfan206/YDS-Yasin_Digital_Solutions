@@ -35,9 +35,12 @@ export function PaymentForm({ itemType, itemId, done }: { itemType: "course" | "
 }
 
 export function Academy() {
+  const [query,setQuery]=useState("");
   const { data,loading,error }=useLoad(()=>api<any[]>("/academy/courses"));
+  const matches = data?.filter(c=>(c.title+" "+c.category).toLowerCase().includes(query.trim().toLowerCase()));
   return <section className="block"><div className="container"><h1>YDS Academy</h1><p className="sub">Technical courses, guided lessons and practical learning from Yasin Digital Solutions.</p><p><Link className="btn" to="/academy/dashboard">Student dashboard</Link></p>
-    {loading?<Loading/>:error?<ErrorBox text={error}/>:!data?.length?<Empty text="No courses are published yet."/>:<div className="grid">{data.map(c=><Link className="card" key={c.id} to={`/academy/courses/${c.id}`}>{c.thumbnail_key&&<div className="tag">Course thumbnail</div>}<h3>{c.title}</h3><p className="muted">{c.category} · ₹{c.price}</p><p>{c.description.slice(0,180)}</p></Link>)}</div>}</div></section>;
+    <label className="l">Search courses<input type="search" value={query} onChange={e=>setQuery(e.target.value)}/></label>
+    {loading?<Loading/>:error?<ErrorBox text={error}/>:!data?.length?<Empty text="No courses are published yet."/>:<div className="grid">{!matches?.length?<Empty text="No matching courses"/>:matches.map(c=><Link className="card" key={c.id} to={`/academy/courses/${c.id}`}><h3>{c.title}</h3><p className="muted">{c.category} · ₹{c.price}</p><p>{c.description.slice(0,180)}</p></Link>)}</div>}</div></section>;
 }
 
 export function AcademyCourse() {

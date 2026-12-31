@@ -280,7 +280,6 @@ function makeFixture() {
 function makeLegacyFixture() {
   const internship = { id: "legacy-internship-1", title: "Legacy YDS Internship", isPublished: true, durationMonths: 3, mode: "ONLINE", seats: 0 };
   const legacyCertificateId = "YDS-2026-ABCD1234";
-  const state = { paid: false };
   const enrollment: any = { id: "legacy-enrollment-1", userId: studentId, internshipId: internship.id, status: "COMPLETED", startDate: new Date("2026-01-01T00:00:00Z"), endDate: new Date("2026-03-31T00:00:00Z"), attendance: [{ present: true }, { present: true }], certificate: null, user: { profile: { fullName: "Test Student" } }, internship };
   let certificate: any = { id: "legacy-cert-1", certificateId: legacyCertificateId, issuedAt: new Date("2026-04-01T00:00:00Z"), revoked: false, enrollment };
   const prismaClient: any = {
@@ -302,7 +301,7 @@ function makeLegacyFixture() {
     notification: { create: async ({ data }: any) => ({ id: "notification-1", ...data }) },
     siteSetting: { findMany: async () => [] },
   };
-  const routers = createInternshipRouters({ prismaClient, paymentVerified: async () => state.paid, auditWriter: async () => undefined });
+  const routers = createInternshipRouters({ prismaClient, auditWriter: async () => undefined });
   const publicApi = createPublicRouter({ prismaClient, siteUrl: "https://yds-test.example" });
   const auth: RequestHandler = (req: any, res, next) => {
     const token = req.header("authorization")?.replace(/^Bearer\s+/i, "");
@@ -331,7 +330,7 @@ function makeLegacyFixture() {
     return fetch(`http://127.0.0.1:${address.port}${path}`, { method: options.method || "GET", headers, body: options.body === undefined ? undefined : JSON.stringify(options.body) });
   };
   const close = () => new Promise<void>((resolve, reject) => server.close((err) => err ? reject(err) : resolve()));
-  return { call, close, enrollment, legacyCertificateId, state };
+  return { call, close, enrollment, legacyCertificateId };
 }
 
 test("HTTP: public course detail omits lesson body, video, private key and quiz data", async (t) => {
@@ -681,19 +680,21 @@ test("HTTP: Academy certificate verification and public PDF reflect valid and re
   assert.equal(revokedPdf.status, 404);
 });
 
-test("HTTP regression: existing YDS internship listing and paid application routes remain functional", async (t) => {
+test("HTTP regression: existing YDS internship listing and free application routes remain functional", async (t) => {
   const f = makeLegacyFixture(); t.after(f.close);
   const publicList = await f.call("/api/internships");
   assert.equal(publicList.status, 200);
   assert.equal((await publicList.json() as any[])[0].id, "legacy-internship-1");
   const unauthenticated = await f.call("/api/me/applications", { method: "POST", body: { internshipId: "legacy-internship-1" } });
   assert.equal(unauthenticated.status, 401);
-  const unpaid = await f.call("/api/me/applications", { role: "INTERN", userId: studentId, method: "POST", body: { internshipId: "legacy-internship-1", message: "Apply" } });
-  assert.equal(unpaid.status, 402);
-  f.state.paid = true;
+  const denied = await f.call("/api/me/applications", { role: "EMPLOYEE", userId: studentId, method: "POST", body: { internshipId: "legacy-internship-1" } });
+  assert.equal(denied.status, 403);
   const application = await f.call("/api/me/applications", { role: "INTERN", userId: studentId, method: "POST", body: { internshipId: "legacy-internship-1", message: "Apply" } });
   assert.equal(application.status, 201);
-  assert.equal((await application.json() as any).internshipId, "legacy-internship-1");
+  const created = await application.json() as any;
+  assert.equal(created.internshipId, "legacy-internship-1");
+  assert.equal(created.status, "PENDING");
+  assert.equal(created.userId, studentId);
 });
 
 test("HTTP regression: existing YDS admin certificate issue and public verification/PDF routes remain functional", async (t) => {

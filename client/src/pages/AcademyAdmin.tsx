@@ -286,6 +286,7 @@ export function AcademyAdmin() {
         {tabs.map(({ name, icon: Icon }) => (
           <button
             key={name}
+            aria-pressed={tab === name}
             className={tab === name ? "btn primary" : "btn"}
             onClick={() => setTab(name)}
             style={{

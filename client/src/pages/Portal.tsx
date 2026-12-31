@@ -1,3 +1,4 @@
+import { Tasks } from "./Tasks";
 import { FormEvent, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { api, apiUrl, fmtDate, monthName } from "../api";
@@ -49,7 +50,7 @@ function Intern() {
   }
   return (
     <>
-      <h2>My internships</h2>
+      <h2>Project work</h2><Tasks/><h2>My internships</h2>
       {enr.loading ? <Loading /> : !enr.data?.length ? <Empty text="You are not enrolled in an internship yet. Approved applications appear here." /> :
         enr.data.map((e) => (
           <div className="card" key={e.id} style={{ marginBottom: 14 }}>

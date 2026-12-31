@@ -1,3 +1,4 @@
+import { taskIntern } from "./tasks";
 import { Router } from "express";
 import { prisma } from "./db";
 import { asyncHandler } from "./http";
@@ -32,4 +33,5 @@ meRouter.post("/notifications/read", asyncHandler<AuthedRequest>(async (req, res
   res.json({ ok: true });
 }));
 
+meRouter.use("/internship-tasks", taskIntern);
 meRouter.use(internMe);

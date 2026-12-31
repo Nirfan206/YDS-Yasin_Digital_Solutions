@@ -22,8 +22,8 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = []) {
   return { data, error, loading, reload: () => setN((x) => x + 1) };
 }
 
-export const Loading = () => <div className="grid">{[1, 2, 3].map((i) => <div key={i} className="skeleton" style={{ height: 110 }} />)}</div>;
-export const Empty = ({ text }: { text: string }) => <div className="empty">{text}</div>;
+export const Loading = () => <div role="status" aria-label="Loading" className="grid">{[1, 2, 3].map((i) => <div key={i} className="skeleton" style={{ height: 110 }} />)}</div>;
+export const Empty = ({ text }: { text: string }) => <div role="status" className="empty">{text}</div>;
 export const ErrorBox = ({ text }: { text: string }) => <div className="alert err" role="alert">{text}</div>;
 export const Badge = ({ children, tone = "" }: { children: ReactNode; tone?: string }) => <span className={`badge ${tone}`}>{children}</span>;
 export const tone = (s: string) => (["APPROVED", "COMPLETED", "PUBLISHED", "ACTIVE", "ACCEPTED"].includes(s) ? "good" : ["REJECTED", "CANCELLED", "DROPPED", "EXPIRED"].includes(s) ? "bad" : "");
