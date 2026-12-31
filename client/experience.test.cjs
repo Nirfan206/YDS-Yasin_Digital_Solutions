@@ -133,6 +133,7 @@ const server = app.listen(0, "127.0.0.1", async () => {
     await go("/");
     await wait(".clock");
     assert.equal(await p.locator("a, button, form").count(), 0);
+    assert.equal(await p.locator(".hero, .stage canvas").count(), 0);
     await shot("launch");
     await p.setViewportSize({ width: 360, height: 800 });
     await shot("mobile");

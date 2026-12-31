@@ -34,8 +34,18 @@ export const spring = {
   mass: 0.8,
 } as const;
 const preference = matchMedia("(prefers-reduced-motion: reduce)");
+if (import.meta.env.DEV && import.meta.env.VITE_MOTION_DIAGNOSTICS === "1") {
+  console.debug("[yds-motion] initialized", {
+    gsap: gsap.version,
+    registeredScrollTrigger: ScrollTrigger.version,
+    activeTriggers: ScrollTrigger.getAll().length,
+    reduced: preference.matches,
+  });
+}
 const subscribers = new Set<() => void>();
 function broadcast() {
+  if (import.meta.env.DEV && import.meta.env.VITE_MOTION_DIAGNOSTICS === "1")
+    console.debug("[yds-motion] reduced", preference.matches);
   subscribers.forEach((listener) => listener());
 }
 function subscribe(listener: () => void) {
@@ -335,6 +345,8 @@ export function Stage({ children }: Children) {
   const [enabled, set] = useState(false);
   useEffect(() => {
     const q = matchMedia("(min-width: 760px)");
+    if (import.meta.env.DEV && import.meta.env.VITE_MOTION_DIAGNOSTICS === "1")
+      console.debug("[yds-motion] stage mount", { quiet, wide: q.matches });
     function check() {
       if (quiet || !q.matches) return set(false);
       const gl = document.createElement("canvas").getContext("webgl2");
@@ -343,7 +355,11 @@ export function Stage({ children }: Children) {
     }
     check();
     q.addEventListener("change", check);
-    return () => q.removeEventListener("change", check);
+    return () => {
+      q.removeEventListener("change", check);
+      if (import.meta.env.DEV && import.meta.env.VITE_MOTION_DIAGNOSTICS === "1")
+        console.debug("[yds-motion] stage cleanup");
+    };
   }, [quiet]);
   return (
     <div className="stage">
