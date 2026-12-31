@@ -5,7 +5,7 @@ export const useToast = () => useContext(ToastCtx);
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [t, setT] = useState<{ msg: string; kind: "ok" | "err" } | null>(null);
   useEffect(() => { if (t) { const id = setTimeout(() => setT(null), 4000); return () => clearTimeout(id); } }, [t]);
-  return <ToastCtx.Provider value={(msg, kind = "ok") => setT({ msg, kind })}>{children}{t && <div className={`toast ${t.kind}`} role="status">{t.msg}</div>}</ToastCtx.Provider>;
+  return <ToastCtx.Provider value={(msg, kind = "ok") => setT({ msg, kind })}>{children}{t && <div className={`animated fadeInUp toast ${t.kind}`} role="status">{t.msg}</div>}</ToastCtx.Provider>;
 }
 
 export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = []) {

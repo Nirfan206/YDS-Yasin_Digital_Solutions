@@ -59,7 +59,7 @@ function RunHistory({ id }: { id: string }) {
   if (loading) return <p role="status">Loading runs…</p>;
   if (error) return <ErrorBox text={error} />;
   if (!data?.runs.length) return <p>No runs recorded.</p>;
-  return <ol>{data.runs.map(run => (
+  return <ol className="animated fadeInUp">{data.runs.map(run => (
     <li key={run.id}>Attempt {run.attempt} · <strong style={{color: statusColor(run.status)}}>{run.status}</strong> · {formatDate(run.createdAt)}</li>
   ))}</ol>;
 }
@@ -1168,7 +1168,7 @@ export function AIWorkforce() {
                     color: statusColor(task.status),
                   }}
                 >
-                  {task.status.replace(/_/g, " ")}
+                  <b className="state" key={task.status}>{task.status.replace(/_/g, " ")}</b>
                 </span>
 
                 {[
@@ -1203,7 +1203,7 @@ export function AIWorkforce() {
 
         <div style={{ display: "grid", gap: 12 }}>
           {approvals.map((approval) => (
-            <div
+            <div className="event"
               key={approval.id}
               style={{
                 ...cardStyle,
@@ -1283,7 +1283,7 @@ export function AIWorkforce() {
 
         <div style={{ display: "grid", gap: 10 }}>
           {events.map((event) => (
-            <div
+            <div className="event"
               key={event.id}
               style={{
                 ...cardStyle,

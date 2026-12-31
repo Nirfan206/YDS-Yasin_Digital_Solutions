@@ -1,10 +1,11 @@
+import {Diagram,Spotlight,Photo,Sequence,Reveal} from "../Motion";
 import { Link } from "react-router-dom";
 import { api } from "../api";
 import { Empty, Loading, ErrorBox, useLoad } from "../ui";
 
 export function Blueprint() {
   return (
-    <svg
+    <Diagram><svg
       className="blueprint"
       viewBox="0 0 440 390"
       role="img"
@@ -46,7 +47,7 @@ export function Blueprint() {
           </g>
         ),
       )}
-    </svg>
+    </svg></Diagram>
   );
 }
 
@@ -67,10 +68,9 @@ export function Portfolio({ featured = false }: { featured?: boolean }) {
   return (
     <div className="folio">
       {data.slice(0, featured ? 3 : data.length).map((p) => (
-        <article key={p.id}>
+        <Reveal key={p.id}><Spotlight>
           {p.imageUrl && /^https:\/\//i.test(p.imageUrl) && (
-            <img
-              loading="lazy"
+            <Photo
               src={p.imageUrl}
               alt={p.title + " screenshot"}
             />
@@ -97,7 +97,7 @@ export function Portfolio({ featured = false }: { featured?: boolean }) {
               </a>
             )}
           </div>
-        </article>
+        </Spotlight></Reveal>
       ))}
     </div>
   );
@@ -105,7 +105,7 @@ export function Portfolio({ featured = false }: { featured?: boolean }) {
 
 export function Process() {
   return (
-    <ol className="steps">
+    <Sequence><ol className="steps">
       {[
         "Map the workflow and agree on scope",
         "Prototype the key screens and data flow",
@@ -117,7 +117,7 @@ export function Process() {
           {step}
         </li>
       ))}
-    </ol>
+    </ol></Sequence>
   );
 }
 
