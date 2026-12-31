@@ -1,17 +1,15 @@
 import { FormEvent, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { Portfolio, Blueprint, Process, Practice } from "./Engineering";
-import {Hero,Stage,Magnetic,Reveal,Diagram} from "../Motion";
-import { Code2, Globe, Smartphone, Brain, Cloud, GraduationCap } from "lucide-react";
+import {Words,Hero,Stage,Magnetic,Reveal,Diagram} from "../Motion";
+import {ServiceCard,Story} from "../Presentation";
+import { GraduationCap } from "lucide-react";
 import { api, fmtDate } from "../api";
 import { Empty, ErrorBox, Loading, useLoad } from "../ui";
 
-const icons: Record<string, JSX.Element> = {
-  "software-development": <Code2 />, "web-development": <Globe />, "mobile-app-development": <Smartphone />,
-  "ai-ml-solutions": <Brain />, "cloud-digital-solutions": <Cloud />,
-};
+
 const Section = ({ title, sub, alt, children }: { title: string; sub?: string; alt?: boolean; children: React.ReactNode }) => (
-  <section className={`block ${alt ? "alt" : ""}`}><div className="container"><h2 className="title">{title}</h2>{sub && <p className="sub">{sub}</p>}{children}</div></section>
+  <section className={`block ${alt ? "alt" : ""}`}><div className="container"><Reveal><h2 className="title">{title}</h2></Reveal>{sub && <p className="sub">{sub}</p>}{children}</div></section>
 );
 const Page = ({ title, children }: { title: string; children: React.ReactNode }) => (
   <section className="block"><div className="container" style={{ maxWidth: 820 }}><h1>{title}</h1>{children}</div></section>
@@ -24,7 +22,7 @@ export function Home() {
     <>
       <Hero><div className="container spread">
 <div><small>YASIN DIGITAL SOLUTIONS &nbsp; / &nbsp; GUNTUR, IN</small>
-<h1><span className="line">Engineering Digital Solutions.</span> <em className="line">Building What's Next.</em></h1>
+<h1><span className="line"><Words text="Engineering Digital Solutions."/></span> <em className="line"><Words text="Building What's Next."/></em></h1>
 <p>Yasin Digital Solutions creates intelligent software, modern digital products and practical AI-powered systems for businesses and institutions.</p>
 <div className="row"><Magnetic to="/services">Explore Services →</Magnetic><Link className="btn" to="/quote">Start a Project</Link></div></div>
 <Stage><Blueprint/></Stage></div></Hero>
@@ -32,7 +30,7 @@ export function Home() {
 <Section title="Services" alt>
         {svc.loading ? <Loading /> : svc.error ? <ErrorBox text={svc.error} /> : !svc.data?.length ? <Empty text="Services will appear here once published." /> :
           <div className="directory">{svc.data.map((s,i) => (
-            <Reveal key={s.id} index={i}><Link to={`/services/${s.slug}`} className="card"><div style={{ color: "var(--brand)" }}>{icons[s.slug] || <Code2 />}</div><h3>{s.title}</h3><p className="muted">{s.summary}</p></Link></Reveal>))}</div>}
+            <ServiceCard key={s.id} service={s} index={i}/>))}</div>}
       </Section>
       <Section title="Selected projects"><Portfolio featured/><Link to="/projects">Full portfolio →</Link></Section>
 <Section title="Engineering capabilities" sub="From Android screens and web interfaces to APIs, data modelling and cloud deployment." alt>
@@ -55,8 +53,8 @@ export function Home() {
 
 
 export const About = () => (
-  <Page title="About Us"><Blueprint/><Process/>
-    <p>
+  <Page title="About Us"><Story><Blueprint/><Process/>
+    <p className="story-copy">
       Yasin Digital Solutions (YDS) is an IT and technology services
       enterprise based in Kommuru, Kakumanu Mandal, Guntur District,
       Andhra Pradesh, India. Founded by Nanasana Irfan, YDS is a
@@ -64,7 +62,7 @@ export const About = () => (
       reliable, and affordable digital solutions.
     </p>
 
-    <p>
+    <p className="story-copy">
       We specialize in software development, website development,
       web and mobile applications, Artificial Intelligence (AI),
       Machine Learning (ML), IT consulting, digital solutions,
@@ -73,7 +71,7 @@ export const About = () => (
       develop industry-relevant technical skills.
     </p>
 
-    <p>
+    <p className="story-copy">
       Yasin Digital Solutions is registered as a Micro Enterprise
       under the Services sector through the Government of India's
       Udyam Registration system.
@@ -93,14 +91,14 @@ export const About = () => (
         Andhra Pradesh – 522235, India</li>
     </ul>
 
-    <p>
+    <p className="story-copy">
       Our mission is to make technology accessible, empower
       businesses through digital transformation, and create
       opportunities for students and aspiring developers through
       real-world projects and practical learning.
     </p>
 
-    <p>
+    <p className="story-copy">
       <Link className="btn primary" to="/services">
         Our Services
       </Link>{" "}
@@ -108,7 +106,7 @@ export const About = () => (
         Contact Us
       </Link>
     </p>
-  </Page>
+  </Story></Page>
 );
 
 
@@ -117,7 +115,7 @@ export function Company() {
   const v = (k: string, d: string) => s.data?.[k] ?? d;
 
   return (
-    <Page title="Our Company">
+    <Page title="Our Company"><Story>
 
       <h2>Founder Information</h2>
       <div className="card">
@@ -231,7 +229,7 @@ export function Company() {
       </div>
 
       <h2>Our Mission</h2>
-      <p>
+      <p className="story-copy">
         To develop innovative technology solutions, empower
         businesses through digital transformation, and provide
         students with practical learning and real-world project
@@ -259,7 +257,7 @@ export function Company() {
         </div>
       </div>
 
-    </Page>
+    </Story></Page>
   );
 }
 
@@ -269,7 +267,7 @@ export function Services() {
   return (
     <Section title="Services" sub="Choose a service to see what is included and request a quotation.">
       {loading ? <Loading /> : error ? <ErrorBox text={error} /> : !data?.length ? <Empty text="No services published yet." /> :
-        <div className="grid">{data.map((s,i) => <Reveal index={i} key={s.id}><Link to={`/services/${s.slug}`} className="card"><div style={{ color: "var(--brand)" }}>{icons[s.slug] || <Code2 />}</div><h3>{s.title}</h3><p className="muted">{s.summary}</p></Link></Reveal>)}</div>}
+        <div className="service-grid">{data.map((s,i) => <ServiceCard key={s.id} service={s} index={i}/>)}</div>}
     <Practice/></Section>
   );
 }

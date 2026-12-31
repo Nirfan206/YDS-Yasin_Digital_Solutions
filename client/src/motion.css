@@ -43,7 +43,7 @@ article.spot:hover {
 .links a {
   position: relative;
 }
-.links .active:after {
+.links a:after {
   content: "";
   position: absolute;
   bottom: 0;
@@ -51,7 +51,12 @@ article.spot:hover {
   width: 100%;
   height: 2px;
   background: var(--brand);
-  animation: grow 0.35s;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform var(--quick) var(--out);
+}
+.links a:is(:hover, :focus-visible, .active):after {
+  transform: scaleX(1);
 }
 @keyframes grow {
   from {
@@ -71,7 +76,6 @@ article.spot:hover {
   }
 }
 .logo,
-.links.open,
 .console > nav,
 .event,
 dialog[open],
@@ -134,4 +138,141 @@ progress {
 }
 .console input:focus {
   background: var(--surface);
+}
+
+:root {
+  --quick: 0.22s;
+  --out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+.nav .links a.active {
+  box-shadow: none;
+}
+@media (max-width: 1320px) {
+  header.nav .links {
+    display: flex;
+    opacity: 0;
+    pointer-events: none;
+    visibility: hidden;
+    transform: translateY(-12px);
+    transition:
+      opacity 0.18s,
+      transform var(--quick) var(--out),
+      visibility 0s 0.18s;
+    box-shadow: 0 20px 30px #0004;
+  }
+  header.nav .links.open {
+    visibility: visible;
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+    transition-delay: 0s;
+  }
+}
+.hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.hero:before {
+  position: absolute;
+  content: "";
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(90deg, #cda64112 1px, transparent 1px),
+    linear-gradient(#cda64112 1px, transparent 1px);
+  background-size: 58px 58px;
+  mask-image: linear-gradient(90deg, transparent 22%, #000 88%);
+}
+.hero .line {
+  line-height: 1.04;
+}
+.word-frame {
+  overflow: hidden;
+  display: inline-block;
+  vertical-align: bottom;
+  padding-bottom: 0.12em;
+  margin-bottom: -0.12em;
+}
+.word {
+  display: inline-block;
+}
+.hero em .word {
+  color: #e8cd7a;
+  background: linear-gradient(110deg, #c79c42, #fff0b9 55%, #e6be67);
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.hero .btn {
+  transition:
+    background var(--quick),
+    box-shadow var(--quick),
+    transform var(--quick);
+}
+.hero .btn.primary:hover {
+  background: #ffe398;
+  box-shadow: 0 6px 28px #d4af3726;
+}
+.stage {
+  position: relative;
+}
+.axis {
+  position: absolute;
+  bottom: -18px;
+  left: 50%;
+  transform: translateX(-50%);
+  font: 11px monospace;
+  color: #bfa15a;
+  letter-spacing: 0.16em;
+  white-space: nowrap;
+}
+.stage:before,
+.stage:after {
+  content: "+";
+  position: absolute;
+  color: #d4af37aa;
+  font: 18px monospace;
+}
+.stage:before {
+  left: 0;
+  top: 0;
+}
+.stage:after {
+  right: 0;
+  bottom: 0;
+}
+.to-top {
+  position: fixed;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  right: 16px;
+  z-index: 12;
+  width: 44px;
+  height: 44px;
+  cursor: pointer;
+  font-size: 21px;
+  border-radius: 50%;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  color: var(--brand);
+  animation: arrive 0.22s ease-out;
+}
+.to-top:hover {
+  border-color: var(--brand);
+}
+@media (forced-colors: active) {
+  .hero em .word {
+    -webkit-text-fill-color: currentColor;
+  }
+}
+@media (max-width: 800px) {
+  .stage {
+    width: min(100%, 370px);
+    justify-self: center;
+  }
+  .hero .spread {
+    gap: 36px;
+  }
+  .stage .diagram {
+    text-align: center;
+  }
 }

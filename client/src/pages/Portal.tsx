@@ -1,3 +1,4 @@
+import { Meter } from "../Presentation";
 import { Tasks } from "./Tasks";
 import { FormEvent, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
@@ -55,7 +56,7 @@ function Intern() {
         enr.data.map((e) => (
           <div className="card" key={e.id} style={{ marginBottom: 14 }}>
             <div className="row" style={{ justifyContent: "space-between" }}><h3 style={{ margin: 0 }}>{e.internship.title}</h3><Badge tone={tone(e.status)}>{e.status}</Badge></div>
-            <p className="muted">{fmtDate(e.startDate)} to {fmtDate(e.endDate)} · Mentor: {e.mentor?.name || "to be assigned"} · Attendance: {e.attendance.present}/{e.attendance.total} ({e.attendance.percent}%)</p>
+            <p className="muted">{fmtDate(e.startDate)} to {fmtDate(e.endDate)} · Mentor: {e.mentor?.name || "to be assigned"} · Attendance: {e.attendance.present}/{e.attendance.total} ({e.attendance.percent}%)</p><Meter label="Attendance" value={e.attendance.present} max={e.attendance.total}/>
             {e.certificate && !e.certificate.revoked && <p>Certificate: <Link to={`/verify/${e.certificate.certificateId}`}>{e.certificate.certificateId}</Link> <a className="btn sm primary" href={apiUrl(`/certificates/${e.certificate.certificateId}/pdf`)} target="_blank" rel="noopener noreferrer">Download certificate (PDF)</a></p>}
             {e.status === "ACTIVE" && <form className="f" onSubmit={(ev) => submit(ev, e.id)}><label className="l">Today’s progress<textarea name="summary" required minLength={5} maxLength={3000} /></label><button className="btn primary sm">Submit progress</button></form>}
             <button className="btn sm" style={{ marginTop: 10 }} onClick={() => setOpen(open === e.id ? null : e.id)}>{open === e.id ? "Hide history" : "Progress history"}</button>
@@ -64,7 +65,7 @@ function Intern() {
         ))}
       <h2>My applications</h2>
       {apps.loading ? <Loading /> : !apps.data?.length ? <Empty text="No applications yet." /> :
-        <div className="tablewrap"><table><thead><tr><th>Internship</th><th>Applied</th><th>Status</th></tr></thead><tbody>{apps.data.map((a) => <tr key={a.id}><td>{a.internship.title}</td><td>{fmtDate(a.createdAt)}</td><td><Badge tone={tone(a.status)}>{a.status}</Badge></td></tr>)}</tbody></table></div>}
+        <div className="tablewrap"><table><thead><tr><th>Internship</th><th>Applied</th><th>Status</th></tr></thead><tbody>{apps.data.map((a) => <tr key={a.id}><td>{a.internship.title}</td><td>{fmtDate(a.createdAt)}</td><td><Badge key={a.status} tone={tone(a.status)}>{a.status}</Badge></td></tr>)}</tbody></table></div>}
       <p><Link className="btn" to="/internships">Browse internships</Link></p>
       <h2>My certificates</h2>
       {!certs.data?.length ? <Empty text="No certificates issued yet." /> : certs.data.map((c) => <div className="card" key={c.certificateId} style={{ marginBottom: 10 }}><b>{c.enrollment.internship.title}</b><br />ID: <Link to={`/verify/${c.certificateId}`}>{c.certificateId}</Link> · Issued {fmtDate(c.issuedAt)}<br /><a className="btn sm primary" style={{ marginTop: 8 }} href={apiUrl(`/certificates/${c.certificateId}/pdf`)} target="_blank" rel="noopener noreferrer">Download certificate (PDF)</a></div>)}

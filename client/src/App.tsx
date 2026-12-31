@@ -1,4 +1,5 @@
-import {Progress,spring,useQuiet} from "./Motion";
+import {rhythm} from "./rhythm";
+import {BackToTop,Progress,spring,useQuiet} from "./Motion";
 import { lazy, Suspense } from "react";
 import { MotionConfig,motion } from "motion/react";
 import { useEffect, useState } from "react";
@@ -59,6 +60,17 @@ function Nav() {
   );
 
   const loc = useLocation();
+  useEffect(()=>{
+    if(!open)return;
+    const nav=document.getElementById("navigation");
+    nav?.querySelector("a")?.focus({preventScroll:true});
+    const dismiss=(event:Event)=>{
+      if(!nav?.contains(event.target as Node)&&!(event.target as Element).closest?.(".burger"))setOpen(false);
+    };
+    document.addEventListener("pointerdown",dismiss);
+    document.addEventListener("focusin",dismiss);
+    return()=>{document.removeEventListener("pointerdown",dismiss);document.removeEventListener("focusin",dismiss)};
+  },[open]);
   useEffect(()=>{const onScroll=()=>document.querySelector("header.nav")?.classList.toggle("raised",scrollY>24);onScroll();window.addEventListener("scroll",onScroll,{passive:true});return()=>window.removeEventListener("scroll",onScroll)},[])
 
   useEffect(() => {
@@ -80,7 +92,7 @@ function Nav() {
 
         <nav
           className={`links ${open ? "open" : ""}`}
-          id="navigation" aria-label="Main"
+          id="navigation" aria-label="Main" onClick={()=>setOpen(false)}
         >
           <NavLink to="/services">Services</NavLink>
           <NavLink to="/projects">Portfolio</NavLink>
@@ -205,7 +217,7 @@ export default function App() {
     <>
       <a href="#content" className="skip">Skip to content</a><Nav />{!quiet&&<Progress/>}
 
-      <MotionConfig reducedMotion="user" transition={quiet?{duration:0}:spring}><motion.main key={location.pathname} initial={quiet||location.pathname==="/"?false:{opacity:.65,y:8}} animate={{opacity:1,y:0}} id="content" tabIndex={-1}><Suspense fallback={<p role="status" className="container">Opening workspace…</p>}>
+      <MotionConfig reducedMotion="user" transition={quiet?{duration:0}:spring}><motion.main key={location.pathname} initial={quiet||location.pathname==="/"?false:{opacity:.65,y:8}} animate={{opacity:1,y:0}} transition={{duration:quiet?0:rhythm.route,ease:rhythm.ease}} id="content" tabIndex={-1}><Suspense fallback={<p role="status" className="container">Opening workspace…</p>}>
         <Routes>
           <Route path="/admin/experience" element={<Protected role="ADMIN"><Manage/></Protected>}/>
           <Route path="/" element={<Home />} />
@@ -321,7 +333,7 @@ export default function App() {
         </Routes>
       </Suspense></motion.main></MotionConfig>
 
-      <Footer />
+      <BackToTop/><Footer />
     </>
   );
 }

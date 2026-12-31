@@ -1,0 +1,133 @@
+.task-map {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: clamp(10px, 2vw, 26px);
+  margin-bottom: 32px;
+}
+.task-map h2 {
+  font-size: 22px;
+  margin: 0 auto 0 0;
+}
+.task-map small {
+  letter-spacing: 0;
+}
+.routes-chart {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 42% minmax(0, 1fr);
+  align-items: stretch;
+  max-height: none;
+}
+.routes-chart > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: radial-gradient(var(--line) 0.8px, transparent 0.85px) 0 0 / 14px
+    14px;
+}
+.routes-chart path {
+  stroke: var(--brand);
+  fill: none;
+  opacity: 0.52;
+  transition: opacity 0.2s;
+}
+.routes-chart .muted-path {
+  opacity: 0.06;
+}
+.routes-chart .fault {
+  stroke: var(--bad);
+}
+.routes-chart .flow {
+  stroke-dasharray: 7 5;
+  opacity: 1;
+}
+.routes-chart > :is(.agents, .destinations) {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-around;
+  min-width: 0;
+}
+.routes-chart button,
+.destinations > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 42px;
+  text-align: left;
+  font: 500 14px system-ui;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 5px 10px;
+}
+.routes-chart button {
+  cursor: pointer;
+}
+.routes-chart button[aria-pressed="true"],
+.routes-chart button:hover {
+  color: var(--brand);
+  border-color: currentColor;
+}
+.routes-chart button span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.routes-chart i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+  flex: none;
+}
+.routes-chart i.running {
+  background: var(--brand);
+}
+.destinations > div {
+  text-transform: capitalize;
+}
+.destinations b {
+  color: var(--brand);
+  font-variant-numeric: tabular-nums;
+  animation: arrive 0.24s ease-out;
+}
+.destinations .muted {
+  color: var(--muted);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .task-map.in-view .flow {
+    animation: travel 2.5s linear infinite;
+  }
+  .task-map.in-view .running {
+    animation: signal 1.6s ease-out infinite;
+  }
+}
+@keyframes travel {
+  to {
+    stroke-dashoffset: -48;
+  }
+}
+@keyframes signal {
+  from {
+    box-shadow: 0 0 0 0 var(--line);
+  }
+  to {
+    box-shadow: 0 0 0 9px transparent;
+  }
+}
+@media (max-width: 680px) {
+  .routes-chart {
+    grid-template-columns: 40% 18% 42%;
+  }
+  .routes-chart button,
+  .destinations > div {
+    font-size: 12px;
+    padding: 3px;
+    gap: 4px;
+    line-height: 1.1;
+  }
+  .destinations > div {
+    height: 44px;
+  }
+}

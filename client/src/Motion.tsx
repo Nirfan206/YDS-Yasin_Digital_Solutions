@@ -1,5 +1,7 @@
+import { rhythm } from "./rhythm";
 import {
   useRef,
+  useSyncExternalStore,
   useState,
   useEffect,
   ReactNode,
@@ -31,17 +33,59 @@ export const spring = {
   damping: 30,
   mass: 0.8,
 } as const;
+const preference = matchMedia("(prefers-reduced-motion: reduce)");
+const subscribers = new Set<() => void>();
+function broadcast() {
+  subscribers.forEach((listener) => listener());
+}
+function subscribe(listener: () => void) {
+  if (!subscribers.size) preference.addEventListener("change", broadcast);
+  subscribers.add(listener);
+  return () => {
+    subscribers.delete(listener);
+    if (!subscribers.size) preference.removeEventListener("change", broadcast);
+  };
+}
 export function useQuiet() {
-  const [quiet, set] = useState(
-    () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+  return useSyncExternalStore(subscribe, () => preference.matches);
+}
+export function Words({ text }: { text: string }) {
+  return (
+    <>
+      {text.split(" ").map((word, i) => (
+        <span key={i}>
+          {i > 0 ? " " : ""}
+          <span className="word-frame">
+            <span className="word">{word}</span>
+          </span>
+        </span>
+      ))}
+    </>
   );
+}
+export function BackToTop() {
+  const quiet = useQuiet();
+  const [visible, setVisible] = useState(false);
   useEffect(() => {
-    const q = matchMedia("(prefers-reduced-motion: reduce)");
-    const update = () => set(q.matches);
-    q.addEventListener("change", update);
-    return () => q.removeEventListener("change", update);
+    const check = () => setVisible(scrollY > innerHeight);
+    check();
+    window.addEventListener("scroll", check, { passive: true });
+    return () => window.removeEventListener("scroll", check);
   }, []);
-  return quiet;
+  return visible ? (
+    <button
+      className="to-top"
+      aria-label="Back to top"
+      onClick={() => {
+        document
+          .querySelector<HTMLElement>("#content")
+          ?.focus({ preventScroll: true });
+        window.scrollTo({ top: 0, behavior: quiet ? "instant" : "smooth" });
+      }}
+    >
+      ↑
+    </button>
+  ) : null;
 }
 type Children = { children: ReactNode };
 export function Progress() {
@@ -56,11 +100,11 @@ export function Hero({ children }: Children) {
       if (quiet) return;
       gsap
         .timeline({ defaults: { ease: "power3.out" } })
-        .from(".line", {
-          yPercent: 75,
+        .from(".line .word", {
+          yPercent: 96,
           opacity: 0.32,
-          stagger: 0.11,
-          duration: 0.78,
+          stagger: rhythm.stagger,
+          duration: rhythm.headline,
         })
         .from(
           "p,.row",
@@ -91,10 +135,14 @@ export function Reveal({ children, index = 0 }: { index?: number } & Children) {
   const quiet = useQuiet();
   return (
     <motion.div
-      initial={quiet ? false : { opacity: 0.45, y: 24 }}
+      initial={quiet ? false : { opacity: 0.6, y: rhythm.lift }}
       whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.08 }}
-      transition={{ duration: 0.42, delay: Math.min(index, 5) * 0.06 }}
+      viewport={{ once: true, amount: rhythm.threshold }}
+      transition={{
+        duration: quiet ? 0 : rhythm.reveal,
+        ease: rhythm.ease,
+        delay: quiet ? 0 : Math.min(index, 5) * rhythm.stagger,
+      }}
     >
       {children}
     </motion.div>
@@ -111,8 +159,8 @@ export function Magnetic({ to, children }: { to: string } & Children) {
       onPointerMove={(e) => {
         if (quiet || e.pointerType !== "mouse") return;
         const b = e.currentTarget.getBoundingClientRect();
-        x.set((e.clientX - b.left - b.width / 2) * 0.1);
-        y.set((e.clientY - b.top - b.height / 2) * 0.16);
+        x.set((e.clientX - b.left - b.width / 2) * rhythm.magnetic);
+        y.set((e.clientY - b.top - b.height / 2) * rhythm.magnetic);
       }}
       onPointerLeave={() => {
         x.set(0);
@@ -151,21 +199,25 @@ export function Photo({ src, alt }: { src: string; alt: string }) {
     target: ref,
     offset: ["start end", "end start"],
   });
-  const y = useTransform(scrollYProgress, [0, 1], ["-6%", "6%"]);
+  const y = useTransform(
+    scrollYProgress,
+    [0, 1],
+    [-rhythm.parallax + "%", rhythm.parallax + "%"],
+  );
   return (
     <motion.div
       ref={ref}
-      style={{ overflow: "hidden" }}
+      className="project-window"
       initial={quiet ? false : { clipPath: "inset(0 100% 0 0)" }}
       whileInView={{ clipPath: "inset(0 0% 0 0)" }}
       viewport={{ once: true }}
-      transition={{ duration: 0.75 }}
+      transition={{ duration: quiet ? 0 : 0.75, ease: rhythm.ease }}
     >
       <motion.img
         src={src}
         alt={alt}
         loading="lazy"
-        style={quiet ? {} : { y, scale: 1.14 }}
+        style={quiet ? {} : { y }}
       />
     </motion.div>
   );
@@ -203,7 +255,6 @@ export function Diagram({ children }: Children) {
     if (!active || quiet || !root.current) return;
     const scope = createScope({ root: root.current }).add(() => {
       animate("g", {
-
         opacity: [0.2, 1],
         delay: stagger(160),
         duration: 800,
@@ -296,6 +347,9 @@ export function Stage({ children }: Children) {
   }, [quiet]);
   return (
     <div className="stage">
+      <span className="axis" aria-hidden="true">
+        01 / SYSTEM ARCHITECTURE
+      </span>
       {!enabled || quiet ? (
         children
       ) : (
