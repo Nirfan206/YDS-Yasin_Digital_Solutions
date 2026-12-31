@@ -1,3 +1,4 @@
+import { TaskMap } from "./TaskMap";
 import { Pager, useLoad, ErrorBox } from "../ui";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -571,7 +572,7 @@ export function AIWorkforce() {
 
       {/* Loading */}
       {loading && (
-        <div
+        <div role="status"
           style={{
             ...cardStyle,
             marginBottom: 20,
@@ -627,6 +628,8 @@ export function AIWorkforce() {
           );
         })}
       </div>
+
+      {!loading && !error && <TaskMap tasks={tasks} />}
 
       {/* Divisions */}
       <h2 style={{ fontSize: 20, marginBottom: 16 }}>
