@@ -1,3 +1,4 @@
+import {mailRouter} from "./mailRoutes";
 import { taskAdmin } from "./tasks";
 import { Router } from "express";
 import bcrypt from "bcryptjs";
@@ -14,6 +15,7 @@ import { adminCms } from "./cms";
 export const adminRouter = Router();
 adminRouter.use(requireAuth, requireRole("ADMIN"));
 adminRouter.use("/internship-tasks", taskAdmin);
+adminRouter.use("/email",mailRouter);
 adminRouter.use(adminInternships);
 adminRouter.use(adminSales);
 adminRouter.use(adminCms);

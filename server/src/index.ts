@@ -1,3 +1,5 @@
+import {startMailWorker,stopMailWorker} from "./mailWorker";
+import {unsubscribe} from "./mailRoutes";
 import {experience,manage} from "./experience";
 
 import express from "express";
@@ -132,6 +134,7 @@ app.use("/api", publicContent);
 app.use("/api/experience",experience);
 adminRouter.use("/experience",manage);
 
+app.use("/api/unsubscribe",unsubscribe);
 app.use("/api/me", meRouter);
 
 app.use("/api/admin", adminRouter);
@@ -186,6 +189,7 @@ app.use(
       });
     }
 
+    if (err?.code === "P2034") return res.status(409).json({error:"Concurrent update. Refresh and review before trying again."});
     // Prisma duplicate record
     if (err?.code === "P2002") {
       return res.status(409).json({
@@ -211,7 +215,7 @@ app.use(
       return res.status(err.status).json({ error: err.message || "Academy request failed" });
     }
 
-    console.error("YDS API Error:", err);
+    console.error("YDS API Error", err?.name);
 
     return res.status(500).json({
       error: "Server error",
@@ -228,6 +232,7 @@ const server = app.listen(env.PORT, () => {
 
   // Start the AI task worker after the API starts.
   startAiWorker();
+  startMailWorker();
 });
 
 // --------------------------------------------------
@@ -247,7 +252,8 @@ const shutdown = () => {
   stopAiWorker();
 
   // Close the HTTP server and database connection.
-  server.close(() => {
+  server.close(async () => {
+    await stopMailWorker();
     prisma
       .$disconnect()
       .then(() => {

@@ -1,3 +1,4 @@
+import {Mail,MailButton} from "./Mail";
 import { Link } from "react-router-dom";
 import {Counter,Reveal} from "../Motion";
 import { Tasks } from "./Tasks";
@@ -7,7 +8,7 @@ import { api, apiUrl, fmtDate, monthName } from "../api";
 import { Badge, Empty, ErrorBox, Loading, Pager, tone, useLoad, useToast, confirmDo } from "../ui";
 import { AcademyAdmin } from "./AcademyAdmin";
 
-const TABS = ["Overview", "Tasks", "Applications", "Enrollments", "Certificates", "Internships", "Academy", "Inquiries", "Messages", "Employees & Payslips", "Users", "Content"] as const;
+const TABS = ["Overview", "Email Management", "Tasks", "Applications", "Enrollments", "Certificates", "Internships", "Academy", "Inquiries", "Messages", "Employees & Payslips", "Users", "Content"] as const;
 type Tab = (typeof TABS)[number];
 const nm = (u: any) => u?.profile?.fullName || u?.email || "";
 
@@ -18,7 +19,7 @@ export function Admin() {
     <section className="block"><div className="container">
       <h1>Admin Console</h1>
       <div className="console"><nav className="tabs" aria-label="Administration"><Link className="btn" to="/admin/experience">Global Experience</Link><input type="search" aria-label="Find admin section" placeholder="Find section" value={query} onChange={e=>setQuery(e.target.value)}/>{TABS.filter(t=>t.toLowerCase().includes(query.trim().toLowerCase())).map((t) => <button key={t} aria-pressed={tab===t} className={t === tab ? "on" : ""} onClick={() => setTab(t)}>{t}</button>)}</nav><div><Reveal key={tab}><h2>{tab}</h2></Reveal>{tab==="Tasks" && <Tasks admin/>}
-      {tab === "Overview" && <Overview />}{tab === "Applications" && <Applications />}{tab === "Enrollments" && <Enrollments />}
+      {tab==="Email Management"&&<Mail/>}{tab === "Overview" && <Overview />}{tab === "Applications" && <Applications />}{tab === "Enrollments" && <Enrollments />}
       {tab === "Certificates" && <Certificates />}{tab === "Internships" && <InternshipsAdmin />}{tab === "Inquiries" && <Inquiries />}
       {tab === "Academy" && <AcademyAdmin />}
       {tab === "Messages" && <Messages />}{tab === "Employees & Payslips" && <Hr />}{tab === "Users" && <Users />}{tab === "Content" && <Content />}
@@ -60,7 +61,7 @@ function Overview() {
 }
 
 function Applications() {
-  const act = useAct(); const [status, setStatus] = useState("PENDING");
+  const [status, setStatus] = useState("PENDING");
   const mentors = useLoad(() => api<any[]>("/admin/mentors"));
   const [mentorId, setMentorId] = useState("");
   return (
@@ -71,8 +72,7 @@ function Applications() {
       </div>
       <Paged<any> path="/admin/applications" extra={status ? `&status=${status}` : ""} head={["Student", "Internship", "Applied", "Status", ""]} empty="No applications."
         render={(a, reload) => <tr key={a.id}><td>{nm(a.user)}<br /><small className="muted">{a.user.email} {a.user.profile?.phone}</small></td><td>{a.internship.title}</td><td>{fmtDate(a.createdAt)}</td><td><Badge tone={tone(a.status)}>{a.status}</Badge></td>
-          <td>{a.status === "PENDING" && <div className="row"><button className="btn sm primary" onClick={() => act(() => api(`/admin/applications/${a.id}`, { method: "PATCH", body: { status: "APPROVED", mentorId: mentorId || undefined } }), "Approved and enrolled", reload)}>Approve</button>
-            <button className="btn sm danger" onClick={() => confirmDo("Reject this application?") && act(() => api(`/admin/applications/${a.id}`, { method: "PATCH", body: { status: "REJECTED" } }), "Rejected", reload)}>Reject</button></div>}</td></tr>} />
+          <td><div className="row">{(a.status==="PENDING"?["APPROVED","REJECTED","Interview"]:["Custom"]).map(workflow=><MailButton key={workflow} label={workflow==="APPROVED"?"Approve":workflow==="REJECTED"?"Reject":"Email"} reload={reload} seed={{workflow,applicationId:a.id,mentorId:mentorId||undefined,to:a.user.email,name:nm(a.user),title:a.internship.title}}/>)}<MailButton label="History" seed={{history:a.id}}/></div></td></tr>} />
       <h3 style={{ marginTop: 26 }}>Mentors</h3>
       <MentorForm onDone={mentors.reload} />
       {!!mentors.data?.length && <p className="muted">{mentors.data.map((m) => `${m.name} (${m.email})`).join(" · ")}</p>}
@@ -123,7 +123,7 @@ function Certificates() {
   const act = useAct();
   return <Paged<any> path="/admin/certificates" head={["Certificate ID", "Student", "Programme", "Issued", "Status", ""]} empty="No certificates issued yet."
     render={(c, reload) => <tr key={c.id}><td>{c.certificateId}</td><td>{nm(c.enrollment.user)}</td><td>{c.enrollment.internship.title}</td><td>{fmtDate(c.issuedAt)}</td><td>{c.revoked ? <Badge tone="bad">Revoked: {c.revokedReason}</Badge> : <Badge tone="good">Valid</Badge>}</td>
-      <td><div className="row">{!c.revoked && <a className="btn sm" href={apiUrl(`/certificates/${c.certificateId}/pdf`)} target="_blank" rel="noopener noreferrer">PDF</a>}{!c.revoked && <button className="btn sm danger" onClick={() => { const reason = window.prompt("Reason for revoking?"); if (reason && reason.length >= 3) act(() => api(`/admin/certificates/${c.id}/revoke`, { method: "POST", body: { reason } }), "Revoked", reload); }}>Revoke</button>}</div></td></tr>} />;
+      <td><div className="row">{!c.revoked&&<MailButton label="Email PDF" seed={{workflow:"Certificate",certificateId:c.certificateId,to:c.enrollment.user.email,name:nm(c.enrollment.user),title:c.enrollment.internship.title}}/>}{!c.revoked && <a className="btn sm" href={apiUrl(`/certificates/${c.certificateId}/pdf`)} target="_blank" rel="noopener noreferrer">PDF</a>}{!c.revoked && <button className="btn sm danger" onClick={() => { const reason = window.prompt("Reason for revoking?"); if (reason && reason.length >= 3) act(() => api(`/admin/certificates/${c.id}/revoke`, { method: "POST", body: { reason } }), "Revoked", reload); }}>Revoke</button>}</div></td></tr>} />;
 }
 
 function InternshipsAdmin() {
@@ -158,7 +158,7 @@ function Inquiries() {
     <>
       <select value={status} onChange={(e) => setStatus(e.target.value)} style={{ maxWidth: 220, marginBottom: 12 }} aria-label="Status filter"><option value="">All statuses</option>{INQ.map((s) => <option key={s}>{s}</option>)}</select>
       <Paged<any> path="/admin/inquiries" extra={status ? `&status=${status}` : ""} head={["Received", "From", "Service / details", "Status", "Notes", "Quotations"]} empty="No inquiries."
-        render={(q, reload) => <tr key={q.id}><td>{fmtDate(q.createdAt)}</td><td>{q.name}<br /><small className="muted">{q.email} {q.phone}</small></td><td><b>{q.service}</b> {q.budget && <Badge>{q.budget}</Badge>}<br />{q.details}</td>
+        render={(q, reload) => <tr key={q.id}><td>{fmtDate(q.createdAt)}</td><td>{q.name}<br /><small className="muted">{q.email} {q.phone}<MailButton label="Email" seed={{workflow:"Client",to:q.email,name:q.name}}/></small></td><td><b>{q.service}</b> {q.budget && <Badge>{q.budget}</Badge>}<br />{q.details}</td>
           <td><select value={q.status} onChange={(e) => act(() => api(`/admin/inquiries/${q.id}`, { method: "PATCH", body: { status: e.target.value } }), "Status updated", reload)}>{INQ.map((s) => <option key={s}>{s}</option>)}</select></td>
           <td><button className="btn sm" onClick={() => { const n = window.prompt("Internal notes", q.notes || ""); if (n !== null) act(() => api(`/admin/inquiries/${q.id}`, { method: "PATCH", body: { notes: n } }), "Notes saved", reload); }}>{q.notes ? "Edit notes" : "Add notes"}</button>{q.notes && <p className="muted">{q.notes}</p>}</td>
           <td>{q.quotations.map((x: any) => <div key={x.id}>₹{x.amount} <Badge tone={tone(x.status)}>{x.status}</Badge></div>)}
@@ -170,7 +170,7 @@ function Inquiries() {
 function Messages() {
   const act = useAct();
   return <Paged<any> path="/admin/messages" head={["Received", "From", "Message", ""]} empty="No messages."
-    render={(m, reload) => <tr key={m.id}><td>{fmtDate(m.createdAt)}</td><td>{m.name}<br /><small className="muted">{m.email}</small></td><td>{m.message}</td>
+    render={(m, reload) => <tr key={m.id}><td>{fmtDate(m.createdAt)}</td><td>{m.name}<br /><small className="muted">{m.email}</small><MailButton label="Reply by email" seed={{workflow:"Custom",to:m.email,name:m.name}}/></td><td>{m.message}</td>
       <td><button className="btn sm" onClick={() => act(() => api(`/admin/messages/${m.id}`, { method: "PATCH", body: { handled: !m.handled } }), "Updated", reload)}>{m.handled ? "Handled ✓" : "Mark handled"}</button> <a className="btn sm" href={`mailto:${m.email}`}>Reply</a></td></tr>} />;
 }
 
@@ -222,7 +222,7 @@ function Users() {
       <div className="row" style={{ marginBottom: 12 }}><input placeholder="Search email" value={q} onChange={(e) => setQ(e.target.value)} style={{ maxWidth: 240 }} aria-label="Search email" />
         <select value={role} onChange={(e) => setRole(e.target.value)} style={{ maxWidth: 160 }} aria-label="Role"><option value="">All roles</option><option value="ADMIN">Admin</option><option value="EMPLOYEE">Employee</option><option value="INTERN">Student</option></select></div>
       <Paged<any> path="/admin/users" extra={`${role ? `&role=${role}` : ""}${q ? `&q=${encodeURIComponent(q)}` : ""}`} head={["Name", "Email", "Role", "Joined", "Active", ""]} empty="No users match."
-        render={(u, reload) => <tr key={u.id}><td>{u.profile?.fullName}</td><td>{u.email}</td><td>{u.role}</td><td>{fmtDate(u.createdAt)}</td><td>{u.isActive ? "Yes" : "No"}</td>
+        render={(u, reload) => <tr key={u.id}><td>{u.profile?.fullName}</td><td>{u.email}<MailButton label="Email" seed={{workflow:"Verification",to:u.email,name:nm(u)}}/></td><td>{u.role}</td><td>{fmtDate(u.createdAt)}</td><td>{u.isActive ? "Yes" : "No"}</td>
           <td><button className="btn sm" onClick={() => confirmDo(u.isActive ? "Deactivate this account?" : "Activate this account?") && act(() => api(`/admin/users/${u.id}`, { method: "PATCH", body: { isActive: !u.isActive } }), "Updated", reload)}>{u.isActive ? "Deactivate" : "Activate"}</button></td></tr>} />
     </>
   );
