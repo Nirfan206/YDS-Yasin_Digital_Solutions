@@ -210,7 +210,7 @@ function Composer({ data, seed, done, editing }: any) {
       done(
         action === "silent"
           ? "Decision saved"
-          : "Queued. Check Email Logs for the SMTP result.",
+          : "Queued. Check Email Logs for the provider result.",
       );
     } catch (e) {
       warn(String(e));
@@ -532,8 +532,8 @@ export function Mail({ seed, close }: any) {
                 </table>
               </div>
               <p>
-                SMTP acceptance does not confirm delivery. Delivery, bounce and
-                complaint events unavailable.
+                Provider acceptance does not confirm delivery. Delivery, bounce
+                and complaint events unavailable.
               </p>
             </>
           )}
@@ -621,13 +621,22 @@ export function Mail({ seed, close }: any) {
           {page === 11 && (
             <>
               <p>
-                Database connected · SMTP{" "}
+                Database connected · Provider {d.provider || "disabled"} ·
+                Recipient {d.recipientSet ? "set" : "unset"} · Settings{" "}
                 {d.configured ? "configured" : "incomplete"} · Worker{" "}
                 {d.worker ? "running" : "offline"}
               </p>
-              <button className="btn" onClick={() => run("verify", {})}>
-                Test SMTP connection
-              </button>
+              {d.provider === "resend" && (
+                <p>
+                  Configuration checks do not verify API access or sender domain
+                  ownership.
+                </p>
+              )}
+              {d.provider === "smtp" && (
+                <button className="btn" onClick={() => run("verify", {})}>
+                  Test SMTP connection
+                </button>
+              )}
             </>
           )}
         </>

@@ -737,6 +737,8 @@ export async function buildCertificatePdf(
         layout: "landscape",
         margin: 0,
         info: {
+          // Keep unchanged certificate bytes stable across provider retries.
+          CreationDate: d.issuedAt,
           Title: `Certificate ${certificateId}`,
           Author: COMPANY_NAME,
           Subject: `${program} ${

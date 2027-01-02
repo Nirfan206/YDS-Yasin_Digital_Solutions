@@ -1,3 +1,4 @@
+import { checkConfiguration, providerName } from "./mailTransport";
 import { Router } from "express";
 import { z } from "zod";
 import { prisma as db } from "./db";
@@ -10,7 +11,6 @@ import {
   address,
   auditMail,
   emailService,
-  smtp,
 } from "./mail";
 import { healthy, quota } from "./mailWorker";
 import rateLimit from "express-rate-limit";
@@ -27,7 +27,7 @@ mailRouter.get(
     });
     let configured = true;
     try {
-      smtp();
+      checkConfiguration();
     } catch {
       configured = false;
     }
@@ -40,6 +40,9 @@ mailRouter.get(
     res.json({
       me,
       configured,
+      provider: providerName(),
+      recipientSet: address.safeParse(process.env.STAGING_TEST_RECIPIENT)
+        .success,
       worker: healthy(),
       database: true,
       quota: await quota(db),
@@ -116,6 +119,10 @@ for (const mode of ["preview", "draft", "queue"] as const)
 mailRouter.post(
   "/verify",
   asyncHandler<AuthedRequest>(async (req, res) => {
+    if (checkConfiguration() !== "smtp")
+      return res
+        .status(400)
+        .json({ error: "SMTP check unavailable for this provider" });
     await auditMail(db, req.user!.id, "VERIFY", "SMTP");
     try {
       await emailService.testConnection();

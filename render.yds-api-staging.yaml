@@ -33,8 +33,8 @@ services:
         value: "500"
       - key: MAX_EMAILS_PER_MINUTE
         value: "10"
-      - key: SMTP_USER
-        value: info@yasindigitalsolutions.space
+      - key: EMAIL_PROVIDER
+        value: "resend"
     branch: staging/email-system
     autoDeployTrigger: off
     repo: https://github.com/Nirfan206/YDS-Yasin_Digital_Solutions

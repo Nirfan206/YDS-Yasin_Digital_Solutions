@@ -402,5 +402,9 @@ export const emailService = {
   sendInterviewInvitation: forWorkflow("Interview"),
   sendCertificate: forWorkflow("Certificate"),
   sendCustomEmail: forWorkflow("Custom"),
-  testConnection: () => smtp().verify(),
+  testConnection: () => {
+    if (process.env.EMAIL_PROVIDER !== "smtp" || process.env.RENDER)
+      fail("SMTP disabled");
+    return smtp().verify();
+  },
 };
