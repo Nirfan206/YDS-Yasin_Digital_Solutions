@@ -1,3 +1,5 @@
+-- Historical migration artifact: the YDS email system was retired on 2027-01-02.
+-- This migration has already been applied to production. Do NOT run it again.
 BEGIN;
 -- CreateTable
 CREATE TABLE "EmailJob" (

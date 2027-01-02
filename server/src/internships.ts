@@ -1,4 +1,3 @@
-import {prepare} from "./mail";
 import { parsePatch } from "./patch";
 import { Router } from "express";
 import { z } from "zod";
@@ -145,10 +144,9 @@ adminInternships.patch("/applications/:id", asyncHandler<AuthedRequest>(async (r
     const app = await tx.application.findUnique({ where: { id }, include: { internship: true } });
     if (!app) return { code: 404, error: "Application not found" } as const;
     if (app.status !== "PENDING") return { code: 409, error: "Application already reviewed" } as const;
-    const enqueue = () => req.body.email === undefined ? undefined : prepare(tx, req.user!.id, req.body.email, "queue", {id,status:b.status});
     if (b.status === "REJECTED") {
       await tx.application.update({ where: { id, status: "PENDING" }, data: { status: "REJECTED" } });
-      return { code: 200, data: { status: "REJECTED", email: await enqueue() } } as const;
+      return { code: 200, data: { status: "REJECTED" } } as const;
     }
     if (app.internship.seats > 0 && (await tx.enrollment.count({ where: { internshipId: app.internshipId } })) >= app.internship.seats)
       return { code: 409, error: "No seats available" } as const;
@@ -156,7 +154,7 @@ adminInternships.patch("/applications/:id", asyncHandler<AuthedRequest>(async (r
     const en = await tx.enrollment.create({ data: { userId: app.userId, internshipId: app.internshipId, mentorId: b.mentorId, startDate, endDate: addMonths(startDate, app.internship.durationMonths) } });
     await tx.application.update({ where: { id, status: "PENDING" }, data: { status: "APPROVED" } });
     await tx.notification.create({ data: { userId: app.userId, type: "APPLICATION", title: "Application approved", body: `Your application for ${app.internship.title} was approved.` } });
-    return { code: 200, data: { status: "APPROVED", enrollmentId: en.id, email: await enqueue() } } as const;
+    return { code: 200, data: { status: "APPROVED", enrollmentId: en.id } } as const;
   }, {isolationLevel:"Serializable"});
   if ("error" in result) return res.status(result.code).json({ error: result.error });
   await auditWriter(req.user!.id, `APPLICATION_${b.status}`, id);
