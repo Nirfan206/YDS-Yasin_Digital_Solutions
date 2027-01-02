@@ -1,5 +1,3 @@
-import {webOrigin} from "./staging";
-
 import fs from "fs";
 import path from "path";
 import PDFDocument from "pdfkit";
@@ -1109,8 +1107,8 @@ export async function buildCertificatePdf(
       const footer =
         `This certificate can be verified by scanning the QR code ` +
         `or entering the certificate ID at the verification page. ` +
-        `Udyam Registration: ${UDYAM_NUMBER}. ` +
-        webOrigin();
+        `Udyam Registration: ${UDYAM_NUMBER}. `
+        ;
 
       doc
         .font("Helvetica")
