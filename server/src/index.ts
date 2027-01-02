@@ -1,4 +1,3 @@
-import {assertStaging} from "./staging";
 import {experience,manage} from "./experience";
 
 import express from "express";
@@ -40,7 +39,6 @@ const env = z.object({
 // Express application
 // --------------------------------------------------
 
-assertStaging(process.env);
 const app = express();
 
 app.set("trust proxy", 1);
