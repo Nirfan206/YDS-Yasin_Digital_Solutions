@@ -26,7 +26,6 @@ import { academyRouter, academyAdminRouter } from "./academy";
 // Until the static site is provisioned, allow only the API's own Render origin.
 if (process.env.RENDER) {
   process.env.CLIENT_ORIGIN ||= process.env.RENDER_EXTERNAL_URL;
-  process.env.SITE_URL ||= process.env.CLIENT_ORIGIN;
 }
 const env = z.object({
   DATABASE_URL: z.string().min(10),
