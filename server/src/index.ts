@@ -1,6 +1,4 @@
 import {assertStaging} from "./staging";
-import {startMailWorker,stopMailWorker} from "./mailWorker";
-import {unsubscribe} from "./mailRoutes";
 import {experience,manage} from "./experience";
 
 import express from "express";
@@ -30,7 +28,6 @@ import { academyRouter, academyAdminRouter } from "./academy";
 if (process.env.RENDER) {
   process.env.CLIENT_ORIGIN ||= process.env.RENDER_EXTERNAL_URL;
   process.env.SITE_URL ||= process.env.CLIENT_ORIGIN;
-  process.env.EMAIL_PUBLIC_API_URL ||= process.env.RENDER_EXTERNAL_URL;
 }
 const env = z.object({
   DATABASE_URL: z.string().min(10),
@@ -142,7 +139,6 @@ app.use("/api", publicContent);
 app.use("/api/experience",experience);
 adminRouter.use("/experience",manage);
 
-app.use("/api/unsubscribe",unsubscribe);
 app.use("/api/me", meRouter);
 
 app.use("/api/admin", adminRouter);
@@ -249,7 +245,6 @@ const server = app.listen(env.PORT, () => {
 
   // Start the AI task worker after the API starts.
   startAiWorker();
-  startMailWorker();
 });
 
 // --------------------------------------------------
@@ -270,7 +265,6 @@ const shutdown = () => {
 
   // Close the HTTP server and database connection.
   server.close(async () => {
-    await stopMailWorker();
     prisma
       .$disconnect()
       .then(() => {
