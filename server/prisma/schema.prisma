@@ -702,6 +702,8 @@ model AgentEvent {
   @@index([level, createdAt])
 }
 
+// Retired email-system tables. Kept in the database and Prisma schema for historical
+// record preservation only; the application no longer exposes routes or workers.
 model EmailJob {
   id            String           @id
   adminId       String
