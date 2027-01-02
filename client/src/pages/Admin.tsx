@@ -236,7 +236,6 @@ type StudentDirectoryRow = {
   email: string;
   emailDomain: string;
   fullName: string;
-  college: string;
   isActive: boolean;
   createdAt: string;
 };
@@ -326,7 +325,7 @@ function StudentEmailDirectory() {
         <div className="card"><div className="stat"><Counter value={data?.domains.length || 0}/></div><div className="muted">Email domains</div></div>
       </div>
       <div className="row" style={{ marginBottom: 12 }}>
-        <input aria-label="Search students" placeholder="Search name, email or college" value={q} onChange={(e) => resetFilters(() => setQ(e.target.value))} style={{ minWidth: 220, flex: "1 1 250px" }}/>
+        <input aria-label="Search students" placeholder="Search student name or email" value={q} onChange={(e) => resetFilters(() => setQ(e.target.value))} style={{ minWidth: 220, flex: "1 1 250px" }}/>
         <select aria-label="Filter email domain" value={domain} onChange={(e) => resetFilters(() => setDomain(e.target.value))} style={{ maxWidth: 220 }}>
           <option value="">All email domains</option>
           {data?.domains.map((item) => <option key={item.domain} value={item.domain}>{item.domain} ({item.count})</option>)}
@@ -346,13 +345,12 @@ function StudentEmailDirectory() {
       </div>
       {loading ? <Loading/> : error ? <ErrorBox text={error}/> : !rows.length ? <Empty text="No student accounts match these filters."/> :
         <>
-          <Table head={["", "Student name", "Email address", "Email domain", "College", "Account", "Registered"]}>
+          <Table head={["", "Student name", "Email address", "Email domain", "Account", "Registered"]}>
             {rows.map((row) => <tr key={row.id}>
               <td><input aria-label={`Select ${row.fullName || row.email}`} type="checkbox" checked={selected.includes(row.id)} onChange={(e) => setSelected((current) => e.target.checked ? [...current, row.id] : current.filter((id) => id !== row.id))}/></td>
               <td>{row.fullName || "—"}</td>
               <td><a href={`mailto:${row.email}`}>{row.email}</a></td>
               <td><Badge>{row.emailDomain}</Badge></td>
-              <td>{row.college || "—"}</td>
               <td><Badge tone={row.isActive ? "good" : "bad"}>{row.isActive ? "Active" : "Inactive"}</Badge></td>
               <td>{fmtDate(row.createdAt)}</td>
             </tr>)}
