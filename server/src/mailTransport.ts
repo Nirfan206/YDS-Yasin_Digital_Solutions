@@ -140,4 +140,3 @@ export async function sendViaProvider(
     rejected: [],
   };
 }
-}
