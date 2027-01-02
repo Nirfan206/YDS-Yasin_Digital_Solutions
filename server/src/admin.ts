@@ -68,7 +68,6 @@ function studentEmailWhere(query: unknown, domainQuery: unknown, statusQuery: un
   if (q) and.push({ OR: [
     { email: { contains: q, mode: "insensitive" as const } },
     { profile: { is: { fullName: { contains: q, mode: "insensitive" as const } } } },
-    { profile: { is: { college: { contains: q, mode: "insensitive" as const } } } },
   ] });
   return {
     role: "INTERN" as const,
@@ -93,8 +92,8 @@ adminRouter.get("/student-emails", asyncHandler(async (req, res) => {
   const where = studentEmailWhere(req.query.q, req.query.domain, req.query.status);
   const [rows, total, domains, allStudents, activeStudents] = await Promise.all([
     prisma.user.findMany({
-      where, take, skip, orderBy: [{ profile: { fullName: "asc" } }, { email: "asc" }],
-      select: { id: true, email: true, isActive: true, createdAt: true, profile: { select: { fullName: true, college: true } } },
+      where, take, skip, orderBy: { email: "asc" },
+      select: { id: true, email: true, isActive: true, createdAt: true, profile: { select: { fullName: true } } },
     }),
     prisma.user.count({ where }),
     prisma.$queryRaw<Array<{ domain: string; count: bigint }>>`SELECT lower(split_part(email, '@', 2)) AS domain, count(*)::bigint AS count FROM "User" WHERE role = 'INTERN'::"Role" GROUP BY lower(split_part(email, '@', 2)) ORDER BY count(*) DESC, domain ASC`,
@@ -105,7 +104,7 @@ adminRouter.get("/student-emails", asyncHandler(async (req, res) => {
   res.json({
     items: rows.map((u) => ({
       id: u.id, email: u.email, emailDomain: u.email.split("@").pop()?.toLowerCase() || "",
-      fullName: u.profile?.fullName || "", college: u.profile?.college || "",
+      fullName: u.profile?.fullName || "",
       isActive: u.isActive, createdAt: u.createdAt,
     })),
     total, page, limit: take, pages: Math.max(1, Math.ceil(total / take)),
@@ -116,14 +115,14 @@ adminRouter.get("/student-emails", asyncHandler(async (req, res) => {
 adminRouter.get("/student-emails/export", asyncHandler(async (req, res) => {
   const where = studentEmailWhere(req.query.q, req.query.domain, req.query.status);
   const rows = await prisma.user.findMany({
-    where, orderBy: [{ profile: { fullName: "asc" } }, { email: "asc" }],
-    select: { email: true, isActive: true, createdAt: true, profile: { select: { fullName: true, college: true } } },
+    where, orderBy: { email: "asc" },
+    select: { email: true, isActive: true, createdAt: true, profile: { select: { fullName: true } } },
   });
   const lines = [
-    ["Student name", "Email address", "Email domain", "College", "Account status", "Registration date"].map(studentCsvCell).join(","),
+    ["Student name", "Email address", "Email domain", "Account status", "Registration date"].map(studentCsvCell).join(","),
     ...rows.map((u) => [
       u.profile?.fullName || "", u.email, u.email.split("@").pop()?.toLowerCase() || "",
-      u.profile?.college || "", u.isActive ? "Active" : "Inactive", u.createdAt.toISOString(),
+      u.isActive ? "Active" : "Inactive", u.createdAt.toISOString(),
     ].map(studentCsvCell).join(",")),
   ];
   res.setHeader("Cache-Control", "no-store");
