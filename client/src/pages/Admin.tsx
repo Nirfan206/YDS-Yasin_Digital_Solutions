@@ -278,13 +278,21 @@ function StudentEmailDirectory() {
     if (allVisibleSelected) setSelected((current) => current.filter((id) => !rows.some((row) => row.id === id)));
     else setSelected((current) => Array.from(new Set([...current, ...rows.map((row) => row.id)])));
   }
-  async function copyEmails(emails: string[], label: string) {
+  async function copyEmails(emails: string[]) {
     if (!emails.length) return toast("Select at least one student.", "err");
     try {
       await navigator.clipboard.writeText(emails.join(", "));
       toast(`Copied ${emails.length} email address(es). Paste into BCC in your mailbox.`);
     } catch {
       toast("Clipboard access was blocked by the browser.", "err");
+    }
+  }
+  async function copyAllFiltered() {
+    try {
+      const addresses = await api<{ emails: string[] }>("/admin/student-emails/addresses?" + query.toString());
+      await copyEmails(addresses.emails);
+    } catch (e: any) {
+      toast(e.message || "Could not load student addresses.", "err");
     }
   }
   async function exportCsv() {
@@ -330,8 +338,9 @@ function StudentEmailDirectory() {
       </div>
       <div className="row" style={{ marginBottom: 12 }}>
         <button className="btn sm" disabled={!rows.length} onClick={togglePage}>{allVisibleSelected ? "Clear page selection" : "Select this page"}</button>
-        <button className="btn sm primary" disabled={!selectedRows.length} onClick={() => copyEmails(selectedRows.map((row) => row.email), "BCC")}>Copy selected BCC ({selectedRows.length})</button>
-        <button className="btn sm" disabled={!rows.length} onClick={() => copyEmails(rows.map((row) => row.email), "page")}>Copy visible emails</button>
+        <button className="btn sm primary" disabled={!selectedRows.length} onClick={() => copyEmails(selectedRows.map((row) => row.email))}>Copy selected BCC ({selectedRows.length})</button>
+        <button className="btn sm" disabled={!rows.length} onClick={() => copyEmails(rows.map((row) => row.email))}>Copy visible emails</button>
+        <button className="btn sm" disabled={!data?.total} onClick={copyAllFiltered}>Copy all filtered ({data?.total || 0})</button>
         <button className="btn sm" onClick={exportCsv}>Export filtered CSV</button>
         <a className="btn sm" href="https://mail.hostinger.com/" target="_blank" rel="noopener noreferrer">Open Hostinger Webmail</a>
       </div>
