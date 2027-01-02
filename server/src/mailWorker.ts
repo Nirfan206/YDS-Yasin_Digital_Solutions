@@ -4,7 +4,7 @@ import {
   ResendError,
   sendViaProvider,
 } from "./mailTransport";
-import { webOrigin } from "./staging";
+import { isStaging, webOrigin } from "./staging";
 import { prisma } from "./db";
 import { DB, address, restrictStaging, eligible, company, fail } from "./mail";
 import { certificatePdf } from "./public";
@@ -163,6 +163,8 @@ export async function processOne(send: Send = sendViaProvider) {
       subject: j.subject,
       html: j.html,
       text: j.text,
+      cc: (j.copies as { cc: string[]; bcc: string[] }).cc,
+      bcc: (j.copies as { cc: string[]; bcc: string[] }).bcc,
       attachments,
       messageId: "<" + j.id + "@yasindigitalsolutions.space>",
     });
@@ -215,7 +217,10 @@ export function startMailWorker() {
     if (active) return;
     active = (async () => {
       checkConfiguration();
-      if (!address.safeParse(process.env.STAGING_TEST_RECIPIENT).success)
+      if (
+        isStaging() &&
+        !address.safeParse(process.env.STAGING_TEST_RECIPIENT).success
+      )
         fail("Staging recipient required");
       await Promise.allSettled(
         Array.from(

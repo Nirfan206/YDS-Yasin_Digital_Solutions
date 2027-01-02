@@ -1,5 +1,6 @@
 import type { SendMailOptions } from "nodemailer";
 import { address, company, fail, mailbox, restrictStaging, smtp } from "./mail";
+import { isStaging } from "./staging";
 
 export function providerName() {
   const value = process.env.EMAIL_PROVIDER;
@@ -34,6 +35,19 @@ export class ResendError extends Error {
 }
 
 // No provider fallback. Never follow redirects with credentials or accept file paths.
+function normalizeAddresses(value: unknown): string[] {
+  if (!value) return [];
+  const items = Array.isArray(value) ? value : [value];
+  return items.map((item) => {
+    const raw = typeof item === "string"
+      ? item
+      : item && typeof item === "object" && "address" in item
+        ? String((item as { address: unknown }).address)
+        : "";
+    return address.parse(raw);
+  });
+}
+
 export async function sendViaProvider(
   options: SendMailOptions,
   request: typeof fetch = fetch,
@@ -41,28 +55,34 @@ export async function sendViaProvider(
   const provider = checkConfiguration();
   if (
     typeof options.to !== "string" ||
-    options.cc ||
-    options.bcc ||
     options.raw ||
     options.alternatives ||
     options.attachDataUrls ||
     typeof options.messageId !== "string" ||
     !/^<[a-f0-9-]{36}@yasindigitalsolutions\.space>$/i.test(options.messageId)
   )
-    fail("Invalid staging envelope");
+    fail("Invalid email envelope");
+
   const recipient = address.parse(options.to);
-  restrictStaging([recipient], false);
+  const cc = normalizeAddresses(options.cc);
+  const bcc = normalizeAddresses(options.bcc);
+  if (cc.length > 5 || bcc.length > 5) fail("Too many copy recipients");
+  restrictStaging([recipient, ...cc, ...bcc], false);
+
   const attachments = (options.attachments || []).map((a) => {
     if (!Buffer.isBuffer(a.content) || !a.filename || a.path || a.href || a.raw)
-      fail("Invalid staging attachment");
+      fail("Invalid email attachment");
     return { filename: a.filename, content: a.content };
   });
+
   if (provider === "smtp") {
     return smtp().sendMail({
       from: { name: company, address: mailbox },
       replyTo: mailbox,
       to: recipient,
-      envelope: { from: mailbox, to: [recipient] },
+      cc: cc.length ? cc : undefined,
+      bcc: bcc.length ? bcc : undefined,
+      envelope: { from: mailbox, to: [recipient, ...cc, ...bcc] },
       messageId: options.messageId,
       subject: options.subject,
       html: options.html,
@@ -70,10 +90,14 @@ export async function sendViaProvider(
       attachments,
     });
   }
+
+  const messageUuid = options.messageId.slice(1, 37);
   const payload = {
     from: company + " <" + mailbox + ">",
     reply_to: mailbox,
     to: [recipient],
+    ...(cc.length ? { cc } : {}),
+    ...(bcc.length ? { bcc } : {}),
     subject: options.subject,
     html: options.html,
     text: options.text,
@@ -89,7 +113,7 @@ export async function sendViaProvider(
     headers: {
       Authorization: "Bearer " + process.env.RESEND_API_KEY,
       "Content-Type": "application/json",
-      "Idempotency-Key": "yds-staging/" + options.messageId.slice(1, 37),
+      "Idempotency-Key": "yds-email-" + (isStaging() ? "staging-" : "prod-") + messageUuid,
     },
     body: JSON.stringify(payload),
   }).catch(() => {

@@ -223,7 +223,16 @@ app.use(
       return res.status(err.status).json({ error: err.message || "Academy request failed" });
     }
 
-    console.error("YDS API Error", err?.name);
+    // Log safe diagnostic identifiers only; never log SQL parameters, request
+    // bodies, email contents, passwords, tokens, or connection strings.
+    console.error("YDS API Error", {
+      name: typeof err?.name === "string" ? err.name : "UnknownError",
+      code: typeof err?.code === "string" ? err.code : undefined,
+      model: typeof err?.meta?.modelName === "string" ? err.meta.modelName : undefined,
+      target: Array.isArray(err?.meta?.target)
+        ? err.meta.target.filter((v: unknown) => typeof v === "string").slice(0, 8)
+        : undefined,
+    });
 
     return res.status(500).json({
       error: "Server error",
