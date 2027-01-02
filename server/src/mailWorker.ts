@@ -1,5 +1,6 @@
+import { webOrigin } from "./staging";
 import { prisma } from "./db";
-import { DB, eligible, smtp, company, fail } from "./mail";
+import { DB, restrictStaging, eligible, smtp, company, fail } from "./mail";
 import { certificatePdf } from "./public";
 import type { SendMailOptions } from "nodemailer";
 import type { EmailJob } from "@prisma/client";
@@ -112,6 +113,7 @@ export async function processOne(
       )?.enabled === false
     )
       fail("Workflow or admin disabled");
+    restrictStaging(recipients(j), j.category === "MARKETING");
     await eligible(prisma, recipients(j), j.category === "MARKETING");
     const attachments: NonNullable<SendMailOptions["attachments"]> = [];
     if (j.applicationId && j.category !== "TEST") {
@@ -145,18 +147,14 @@ export async function processOne(
         fail("Certificate no longer valid");
       attachments.push({
         filename: c.certificateId + ".pdf",
-        content: await certificatePdf(
-          prisma,
-          c,
-          "https://yasindigitalsolutions.space",
-        ),
+        content: await certificatePdf(prisma, c, webOrigin()),
       });
     }
     const info = await send({
       from: { name: company, address: j.sender },
       replyTo: j.replyTo,
       to: j.recipient,
-      ...(j.copies as object),
+      envelope: { from: j.sender, to: [j.recipient] },
       subject: j.subject,
       html: j.html,
       text: j.text,

@@ -1,0 +1,41 @@
+services:
+  - type: web
+    name: yds-api-staging
+    runtime: node
+    rootDir: server
+    buildCommand: npm install && npx prisma generate && npm run build
+    startCommand: npm run start:render
+    healthCheckPath: /api/health/db
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: STAGING_BRANCH_ID
+        sync: false
+      - key: STAGING_POOL_HOST
+        sync: false
+      - key: EMAIL_WORKER_ENABLED
+        value: "false"
+      - key: MAIL_FROM_EMAIL
+        value: info@yasindigitalsolutions.space
+      - key: MAIL_FROM_NAME
+        value: Yasin Digital Solutions
+      - key: MAIL_REPLY_TO
+        value: info@yasindigitalsolutions.space
+      - key: MAX_CONCURRENT_EMAIL_JOBS
+        value: "1"
+      - key: MAX_DAILY_EMAILS
+        value: "500"
+      - key: MAX_EMAILS_PER_MINUTE
+        value: "10"
+      - key: SMTP_USER
+        value: info@yasindigitalsolutions.space
+    branch: staging/email-system
+    autoDeployTrigger: off
+    repo: https://github.com/Nirfan206/YDS-Yasin_Digital_Solutions
+    plan: free

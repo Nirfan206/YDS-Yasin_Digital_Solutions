@@ -1,3 +1,4 @@
+import {webOrigin} from "./staging";
 
 import fs from "fs";
 import path from "path";
@@ -41,7 +42,7 @@ const COMPANY_ADDRESS =
 
 const UDYAM_NUMBER = "UDYAM-AP-04-0114430";
 
-const COMPANY_WEBSITE = "https://yasindigitalsolutions.space/";
+
 
 const DEFAULT_SIGNATORY = "Nanasana Irfan";
 
@@ -1107,7 +1108,7 @@ export async function buildCertificatePdf(
         `This certificate can be verified by scanning the QR code ` +
         `or entering the certificate ID at the verification page. ` +
         `Udyam Registration: ${UDYAM_NUMBER}. ` +
-        COMPANY_WEBSITE;
+        webOrigin();
 
       doc
         .font("Helvetica")

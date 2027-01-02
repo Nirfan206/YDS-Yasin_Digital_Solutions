@@ -5,8 +5,20 @@ import express from "express";
 import jwt from "jsonwebtoken";
 import { adminRouter } from "../src/admin";
 import { prisma as db } from "../src/db";
-import { render, smtp, message, mailbox, company } from "../src/mail";
-import { retry, processOne, startMailWorker, stopMailWorker } from "../src/mailWorker";
+import {
+  restrictStaging,
+  render,
+  smtp,
+  message,
+  mailbox,
+  company,
+} from "../src/mail";
+import {
+  retry,
+  processOne,
+  startMailWorker,
+  stopMailWorker,
+} from "../src/mailWorker";
 
 test("the API starts at most one email poller and can restart it", async (t) => {
   const original = process.env;
@@ -85,10 +97,14 @@ test(
   "isolated PostgreSQL workflow and mock SMTP",
   { skip: process.env.YDS_MAIL_TEST !== "local" },
   async (t) => {
-    assert.match(
-      process.env.DATABASE_URL || "",
-      /^postgresql:\/\/postgres@127\.0\.0\.1:55817\/postgres/,
+    const local = new URL(process.env.DATABASE_URL!);
+    assert.ok(
+      local.host === "127.0.0.1:55817" &&
+        local.pathname === "/postgres_yds_staging" &&
+        !local.search &&
+        !local.hash,
     );
+    process.env.STAGING_TEST_RECIPIENT = base.to;
     assert.equal(await db.user.count(), 0, "Use an empty disposable database");
     process.env.JWT_SECRET = randomUUID();
     process.env.EMAIL_PUBLIC_API_URL = "https://example.invalid";
@@ -139,6 +155,29 @@ test(
     };
     assert.equal((await request("/email", undefined, student.id)).code, 403);
     assert.equal((await request("/email")).code, 200);
+    const template = {
+      workflow: "Custom",
+      subject: "Review",
+      body: "Hello {{studentName}}",
+    };
+    assert.equal((await request("/email/template", template)).code, 200);
+    assert.equal(
+      (await request("/email/template", { ...template, subject: "Revised" }))
+        .code,
+      200,
+    );
+    assert.equal(
+      (await request("/email/preview", { ...base, body: "{{unknown}}" })).code,
+      400,
+    );
+    assert.equal(
+      (await request("/email/queue", { ...base, to: admin.email })).code,
+      400,
+    );
+    assert.equal(
+      (await request("/email/queue", { ...base, bcc: [admin.email] })).code,
+      400,
+    );
     const sent: any[] = [];
     const mock = async (o: any) => {
       sent.push(o);
@@ -189,6 +228,7 @@ test(
       assert.equal(job.adminId, admin.id);
     }
     assert.equal(sent.length, 2);
+    assert.deepEqual(sent[0].envelope.to, [base.to]);
     const en = await db.enrollment.findFirstOrThrow();
     const c = await db.certificate.create({
       data: {
@@ -231,11 +271,83 @@ test(
       "FAILED",
     );
     assert.equal(sent.length, 3);
+    const held = { ...base, id: randomUUID(), to: "hold@example.invalid" };
+    process.env.STAGING_TEST_RECIPIENT = held.to;
+    assert.equal((await queue(held)).code, 200);
+    process.env.STAGING_TEST_RECIPIENT = base.to;
+    await processOne(mock);
+    assert.equal(sent.length, 3);
+    assert.equal(
+      (await db.emailJob.findUniqueOrThrow({ where: { id: held.id } })).status,
+      "FAILED",
+    );
     assert.equal(
       await db.emailAuditLog.count({
         where: { actor: admin.id, action: "QUEUE" },
       }),
-      4,
+      5,
     );
   },
 );
+
+test("staging fails closed without one authorized recipient", () => {
+  const saved = process.env.STAGING_TEST_RECIPIENT;
+  try {
+    delete process.env.STAGING_TEST_RECIPIENT;
+    assert.throws(() => restrictStaging([base.to], false));
+    process.env.STAGING_TEST_RECIPIENT = base.to;
+    assert.throws(() => restrictStaging([base.to], true));
+    assert.throws(() =>
+      restrictStaging([base.to, "other@example.invalid"], false),
+    );
+  } finally {
+    if (saved === undefined) delete process.env.STAGING_TEST_RECIPIENT;
+    else process.env.STAGING_TEST_RECIPIENT = saved;
+  }
+});
+
+test("schema preflight denies production, inherited branches and endpoint mismatch", () => {
+  const checkTarget = (branch: unknown, endpoint: unknown, url: string) =>
+    require("../scripts/staging-db.cjs").checkTarget(
+      branch,
+      endpoint,
+      url,
+      "synthetic-project",
+    );
+  const branch = {
+    name: "yds-email-staging",
+    id: "br-synthetic",
+    project_id: "synthetic-project",
+    default: false,
+    current_state: "ready",
+  };
+  const endpoint = {
+    host: "ep-synthetic.test.neon.tech",
+    branch_id: branch.id,
+    project_id: branch.project_id,
+    type: "read_write",
+  };
+  const u = new URL(
+    "postgresql:" + "//" + endpoint.host + "/neondb?sslmode=require",
+  );
+  u.username = "synthetic";
+  u.password = randomUUID();
+  checkTarget(branch, endpoint, u.href);
+  for (const change of [
+    { id: "br-different" },
+    { default: true },
+    { parent_id: "br-synthetic-parent" },
+    { name: "main" },
+  ])
+    assert.throws(() =>
+      checkTarget({ ...branch, ...change }, endpoint, u.href),
+    );
+  assert.throws(() =>
+    checkTarget(
+      branch,
+      { ...endpoint, host: "ep-other.test.neon.tech" },
+      u.href,
+    ),
+  );
+  assert.throws(() => checkTarget(branch, endpoint, u.href + "&host=other"));
+});

@@ -1,3 +1,4 @@
+import {assertStaging} from "./staging";
 import {startMailWorker,stopMailWorker} from "./mailWorker";
 import {unsubscribe} from "./mailRoutes";
 import {experience,manage} from "./experience";
@@ -25,6 +26,12 @@ import { academyRouter, academyAdminRouter } from "./academy";
 // Environment configuration
 // --------------------------------------------------
 
+// Until the static site is provisioned, allow only the API's own Render origin.
+if (process.env.RENDER) {
+  process.env.CLIENT_ORIGIN ||= process.env.RENDER_EXTERNAL_URL;
+  process.env.SITE_URL ||= process.env.CLIENT_ORIGIN;
+  process.env.EMAIL_PUBLIC_API_URL ||= process.env.RENDER_EXTERNAL_URL;
+}
 const env = z.object({
   DATABASE_URL: z.string().min(10),
   JWT_SECRET: z.string().min(32),
@@ -36,6 +43,7 @@ const env = z.object({
 // Express application
 // --------------------------------------------------
 
+assertStaging(process.env);
 const app = express();
 
 app.set("trust proxy", 1);
