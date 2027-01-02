@@ -133,6 +133,13 @@ enum AgentEventLevel {
 // ---------- Identity & platform ----------
 
 model User {
+proof WorkspaceProof?
+invites WorkspaceInvite[]
+requests WorkspaceRequest[] @relation("Applicant")
+reviews WorkspaceRequest[] @relation("Reviewer")
+memberships WorkspaceMembership[] @relation("Member")
+approvals WorkspaceMembership[] @relation("Approver")
+messages WorkspaceMessage[]
   id            String   @id @default(cuid())
   email         String   @unique
   passwordHash  String
@@ -242,6 +249,7 @@ model Mentor {
 }
 
 model Internship {
+teams WorkspaceTeam[]
   id             String   @id @default(cuid())
   title          String
   category       String
@@ -796,4 +804,104 @@ model EmailSuppression {
   email     String   @id
   reason    String
   createdAt DateTime @default(now())
+}
+
+model WorkspaceTeam {
+  id           String                @id @default(cuid())
+  name         String                @unique
+  capacity     Int?
+  active       Boolean               @default(true)
+  internshipId String?
+  internship   Internship?           @relation(fields: [internshipId], references: [id], onDelete: Restrict)
+  codes        WorkspaceInvite[]
+  requests     WorkspaceRequest[]
+  members      WorkspaceMembership[]
+  messages     WorkspaceMessage[]
+}
+
+model WorkspaceInvite {
+  id        String             @id @default(cuid())
+  teamId    String
+  team      WorkspaceTeam      @relation(fields: [teamId], references: [id])
+  hash      String             @unique
+  label     String
+  createdBy String
+  creator   User               @relation(fields: [createdBy], references: [id])
+  createdAt DateTime           @default(now())
+  expiresAt DateTime
+  maxUses   Int?
+  uses      Int                @default(0)
+  revokedAt DateTime?
+  requests  WorkspaceRequest[]
+
+  @@index([teamId])
+}
+
+model WorkspaceRequest {
+  id         String               @id @default(cuid())
+  teamId     String
+  team       WorkspaceTeam        @relation(fields: [teamId], references: [id])
+  userId     String
+  user       User                 @relation("Applicant", fields: [userId], references: [id])
+  email      String
+  inviteId   String
+  invite     WorkspaceInvite      @relation(fields: [inviteId], references: [id])
+  status     String               @default("PENDING_VERIFICATION")
+  match      String
+  records    Json
+  note       String?
+  reason     String?
+  reviewedBy String?
+  reviewer   User?                @relation("Reviewer", fields: [reviewedBy], references: [id])
+  reviewedAt DateTime?
+  createdAt  DateTime             @default(now())
+  updatedAt  DateTime             @updatedAt
+  membership WorkspaceMembership?
+
+  @@index([email])
+  @@index([status, createdAt])
+  @@index([userId])
+  @@index([teamId])
+  @@index([inviteId])
+}
+
+model WorkspaceMembership {
+  id         String           @id @default(cuid())
+  teamId     String
+  team       WorkspaceTeam    @relation(fields: [teamId], references: [id])
+  userId     String
+  user       User             @relation("Member", fields: [userId], references: [id])
+  requestId  String           @unique
+  request    WorkspaceRequest @relation(fields: [requestId], references: [id])
+  role       String           @default("MEMBER")
+  approvedBy String
+  approver   User             @relation("Approver", fields: [approvedBy], references: [id])
+  approvedAt DateTime         @default(now())
+  removedAt  DateTime?
+  updatedAt  DateTime         @updatedAt
+
+  @@index([userId])
+  @@index([teamId])
+}
+
+model WorkspaceMessage {
+  id        String        @id @default(cuid())
+  teamId    String
+  team      WorkspaceTeam @relation(fields: [teamId], references: [id])
+  userId    String
+  user      User          @relation(fields: [userId], references: [id])
+  body      String
+  createdAt DateTime      @default(now())
+
+  @@index([teamId, createdAt])
+}
+
+model WorkspaceProof {
+  userId     String    @id
+  user       User      @relation(fields: [userId], references: [id])
+  email      String
+  digest     String?
+  expiresAt  DateTime
+  verifiedAt DateTime?
+  sentAt     DateTime  @default(now())
 }

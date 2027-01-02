@@ -1,0 +1,88 @@
+.ws {
+  padding-block: 3rem;
+  overflow-wrap: anywhere;
+}
+.ws nav,
+.ws form,
+.ws .stats {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 20px 0;
+}
+.ws article,
+.ws details {
+  padding: 22px;
+  border: 1px solid #8199b455;
+  background: #3798dc0a;
+  border-radius: 18px;
+  margin: 14px 0;
+}
+.ws .stats article {
+  flex: 1;
+  margin: 0;
+}
+.ws .stats h2 {
+  margin: 4px 0;
+}
+.ws summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.ws :is(input, textarea, select) {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  border: 1px solid #7895ac88;
+  padding: 11px;
+  border-radius: 9px;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+}
+.ws option {
+  color: #102442;
+  background: white;
+}
+.ws button,
+.ws nav a {
+  display: inline-block;
+  border: none;
+  border-radius: 10px;
+  padding: 11px 15px;
+  color: white;
+  background: #1359ae;
+  cursor: pointer;
+  font-weight: 600;
+  margin: 2px;
+}
+.ws button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.ws button:hover,
+.ws nav a:hover {
+  background: #103c78;
+}
+.ws td,
+.ws th {
+  text-align: left;
+  padding: 12px;
+  min-width: 120px;
+  border-bottom: 1px solid #8199b455;
+}
+.ws #review {
+  scroll-margin-top: 120px;
+}
+.ws [role="status"] {
+  position: sticky;
+  top: 84px;
+  z-index: 2;
+  background: #164780;
+  color: white;
+  border-radius: 8px;
+}
+.ws [role="status"]:not(:empty) {
+  padding: 12px;
+}

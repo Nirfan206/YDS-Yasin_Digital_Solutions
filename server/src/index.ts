@@ -12,6 +12,7 @@ import { startAiWorker, stopAiWorker } from "./aiWorker";
 
 import { authRouter } from "./auth";
 import { publicRouter } from "./public";
+import {workspace,management} from "./workspace";
 import { adminRouter } from "./admin";
 import { meRouter } from "./me";
 import { publicInternships } from "./internships";
@@ -138,6 +139,8 @@ adminRouter.use("/experience",manage);
 
 app.use("/api/me", meRouter);
 
+app.use("/api/workspace",workspace);
+app.use("/api/admin/workspace",management);
 app.use("/api/admin", adminRouter);
 app.use("/api/admin/academy", academyAdminRouter);
 app.use("/api/academy", academyRouter);
