@@ -1,4 +1,3 @@
-import {mailRouter} from "./mailRoutes";
 import { taskAdmin } from "./tasks";
 import { Router } from "express";
 import bcrypt from "bcryptjs";
@@ -15,7 +14,6 @@ import { adminCms } from "./cms";
 export const adminRouter = Router();
 adminRouter.use(requireAuth, requireRole("ADMIN"));
 adminRouter.use("/internship-tasks", taskAdmin);
-adminRouter.use("/email",mailRouter);
 adminRouter.use(adminInternships);
 adminRouter.use(adminSales);
 adminRouter.use(adminCms);
@@ -55,6 +53,77 @@ adminRouter.get("/users", asyncHandler(async (req, res) => {
   ]);
   res.json({ items, total });
 }));
+// Admin-only student directory for manual mailbox workflows.
+function studentEmailWhere(query: unknown, domainQuery: unknown, statusQuery: unknown) {
+  const q = typeof query === "string" ? query.trim().slice(0, 100) : "";
+  const domain = typeof domainQuery === "string" ? domainQuery.trim().toLowerCase().slice(0, 120) : "";
+  const status = z.enum(["ALL", "ACTIVE", "INACTIVE"]).default("ALL").parse(
+    typeof statusQuery === "string" ? statusQuery : "ALL",
+  );
+  if (domain && !/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(domain)) {
+    throw Object.assign(new Error("Invalid email domain"), { status: 400 });
+  }
+  const and: any[] = [];
+  if (domain) and.push({ email: { endsWith: "@" + domain, mode: "insensitive" as const } });
+  if (q) and.push({ OR: [
+    { email: { contains: q, mode: "insensitive" as const } },
+    { profile: { is: { fullName: { contains: q, mode: "insensitive" as const } } } },
+    { profile: { is: { college: { contains: q, mode: "insensitive" as const } } } },
+  ] });
+  return {
+    role: "INTERN" as const,
+    ...(status === "ALL" ? {} : { isActive: status === "ACTIVE" }),
+    ...(and.length ? { AND: and } : {}),
+  };
+}
+function studentCsvCell(value: unknown) {
+  const text = value == null ? "" : String(value);
+  return '"' + text.replace(/"/g, '""') + '"';
+}
+adminRouter.get("/student-emails", asyncHandler(async (req, res) => {
+  const { take, skip, page } = pg(req.query);
+  const where = studentEmailWhere(req.query.q, req.query.domain, req.query.status);
+  const [rows, total, domains, allStudents, activeStudents] = await Promise.all([
+    prisma.user.findMany({
+      where, take, skip, orderBy: [{ profile: { fullName: "asc" } }, { email: "asc" }],
+      select: { id: true, email: true, isActive: true, createdAt: true, profile: { select: { fullName: true, college: true } } },
+    }),
+    prisma.user.count({ where }),
+    prisma.$queryRaw<Array<{ domain: string; count: bigint }>>`SELECT lower(split_part(email, '@', 2)) AS domain, count(*)::bigint AS count FROM "User" WHERE role = 'INTERN'::"Role" GROUP BY lower(split_part(email, '@', 2)) ORDER BY count(*) DESC, domain ASC`,
+    prisma.user.count({ where: { role: "INTERN" } }),
+    prisma.user.count({ where: { role: "INTERN", isActive: true } }),
+  ]);
+  res.setHeader("Cache-Control", "no-store");
+  res.json({
+    items: rows.map((u) => ({
+      id: u.id, email: u.email, emailDomain: u.email.split("@").pop()?.toLowerCase() || "",
+      fullName: u.profile?.fullName || "", college: u.profile?.college || "",
+      isActive: u.isActive, createdAt: u.createdAt,
+    })),
+    total, page, limit: take, pages: Math.max(1, Math.ceil(total / take)),
+    summary: { total: allStudents, active: activeStudents, inactive: allStudents - activeStudents },
+    domains: domains.map((d) => ({ domain: d.domain, count: Number(d.count) })),
+  });
+}));
+adminRouter.get("/student-emails/export", asyncHandler(async (req, res) => {
+  const where = studentEmailWhere(req.query.q, req.query.domain, req.query.status);
+  const rows = await prisma.user.findMany({
+    where, orderBy: [{ profile: { fullName: "asc" } }, { email: "asc" }],
+    select: { email: true, isActive: true, createdAt: true, profile: { select: { fullName: true, college: true } } },
+  });
+  const lines = [
+    ["Student name", "Email address", "Email domain", "College", "Account status", "Registration date"].map(studentCsvCell).join(","),
+    ...rows.map((u) => [
+      u.profile?.fullName || "", u.email, u.email.split("@").pop()?.toLowerCase() || "",
+      u.profile?.college || "", u.isActive ? "Active" : "Inactive", u.createdAt.toISOString(),
+    ].map(studentCsvCell).join(",")),
+  ];
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
+  res.setHeader("Content-Disposition", 'attachment; filename="yds-student-email-directory.csv"');
+  res.send("\uFEFF" + lines.join("\r\n"));
+}));
+
 adminRouter.patch("/users/:id", asyncHandler<AuthedRequest>(async (req, res) => {
   const b = z.object({ isActive: z.boolean() }).parse(req.body);
   const id = String(req.params.id);
