@@ -6,7 +6,28 @@ import jwt from "jsonwebtoken";
 import { adminRouter } from "../src/admin";
 import { prisma as db } from "../src/db";
 import { render, smtp, message, mailbox, company } from "../src/mail";
-import { retry, processOne } from "../src/mailWorker";
+import { retry, processOne, startMailWorker, stopMailWorker } from "../src/mailWorker";
+
+test("the API starts at most one email poller and can restart it", async (t) => {
+  const original = process.env;
+  // An empty host keeps the immediate tick away from SMTP and the database.
+  process.env = { ...original, SMTP_HOST: "", EMAIL_WORKER_ENABLED: "false" };
+  const intervals = t.mock.method(globalThis, "setInterval");
+  try {
+    startMailWorker();
+    assert.equal(intervals.mock.callCount(), 0);
+    process.env.EMAIL_WORKER_ENABLED = "true";
+    startMailWorker();
+    startMailWorker();
+    assert.equal(intervals.mock.callCount(), 1);
+    await stopMailWorker();
+    startMailWorker();
+    assert.equal(intervals.mock.callCount(), 2);
+  } finally {
+    await stopMailWorker();
+    process.env = original;
+  }
+});
 
 test("SMTP configuration fails closed", () => {
   assert.throws(() => smtp({}));

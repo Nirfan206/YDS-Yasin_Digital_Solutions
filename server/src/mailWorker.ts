@@ -202,7 +202,7 @@ export function healthy() {
   return !!timer && Date.now() - lastPoll < 120000;
 }
 export function startMailWorker() {
-  if (process.env.EMAIL_WORKER_ENABLED !== "true") return;
+  if (timer || process.env.EMAIL_WORKER_ENABLED !== "true") return;
   const tick = () => {
     if (active) return;
     active = (async () => {

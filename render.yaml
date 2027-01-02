@@ -25,6 +25,34 @@ services:
         sync: false
       - key: ACADEMY_SUPABASE_SERVICE_ROLE_KEY
         sync: false
+      # Enter mailbox settings in Render. SMTP_USER must match MAIL_FROM_EMAIL.
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        sync: false
+      - key: SMTP_SECURE
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: MAIL_FROM_NAME
+        value: "Yasin Digital Solutions"
+      - key: MAIL_FROM_EMAIL
+        value: "info@yasindigitalsolutions.space"
+      - key: MAIL_REPLY_TO
+        value: "info@yasindigitalsolutions.space"
+      - key: EMAIL_PUBLIC_API_URL
+        sync: false
+      # The API runs the worker. Keep it off until SMTP and the queue are verified.
+      - key: EMAIL_WORKER_ENABLED
+        value: "false"
+      - key: MAX_DAILY_EMAILS
+        value: "500"
+      - key: MAX_EMAILS_PER_MINUTE
+        value: "10"
+      - key: MAX_CONCURRENT_EMAIL_JOBS
+        value: "1"
   - type: web
     name: yds-web
     runtime: static
