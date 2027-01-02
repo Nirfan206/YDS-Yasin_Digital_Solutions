@@ -80,6 +80,14 @@ function studentCsvCell(value: unknown) {
   const text = value == null ? "" : String(value);
   return '"' + text.replace(/"/g, '""') + '"';
 }
+adminRouter.get("/student-emails/addresses", asyncHandler(async (req, res) => {
+  const where = studentEmailWhere(req.query.q, req.query.domain, req.query.status);
+  const rows = await prisma.user.findMany({
+    where, orderBy: { email: "asc" }, select: { email: true },
+  });
+  res.setHeader("Cache-Control", "no-store");
+  res.json({ emails: rows.map((row) => row.email), total: rows.length });
+}));
 adminRouter.get("/student-emails", asyncHandler(async (req, res) => {
   const { take, skip, page } = pg(req.query);
   const where = studentEmailWhere(req.query.q, req.query.domain, req.query.status);
