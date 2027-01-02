@@ -1,14 +1,13 @@
-import {Mail,MailButton} from "./Mail";
 import { Link } from "react-router-dom";
 import {Counter,Reveal} from "../Motion";
 import { Tasks } from "./Tasks";
 import { useState } from "react";
 import type { FormEvent, ReactNode } from "react";
-import { api, apiUrl, fmtDate, monthName } from "../api";
+import { api, apiUrl, fmtDate, monthName, getToken } from "../api";
 import { Badge, Empty, ErrorBox, Loading, Pager, tone, useLoad, useToast, confirmDo } from "../ui";
 import { AcademyAdmin } from "./AcademyAdmin";
 
-const TABS = ["Overview", "Email Management", "Tasks", "Applications", "Enrollments", "Certificates", "Internships", "Academy", "Inquiries", "Messages", "Employees & Payslips", "Users", "Content"] as const;
+const TABS = ["Overview", "Student Email Directory", "Tasks", "Applications", "Enrollments", "Certificates", "Internships", "Academy", "Inquiries", "Messages", "Employees & Payslips", "Users", "Content"] as const;
 type Tab = (typeof TABS)[number];
 const nm = (u: any) => u?.profile?.fullName || u?.email || "";
 
@@ -61,6 +60,7 @@ function Overview() {
 }
 
 function Applications() {
+  const act = useAct();
   const [status, setStatus] = useState("PENDING");
   const mentors = useLoad(() => api<any[]>("/admin/mentors"));
   const [mentorId, setMentorId] = useState("");
@@ -72,7 +72,10 @@ function Applications() {
       </div>
       <Paged<any> path="/admin/applications" extra={status ? `&status=${status}` : ""} head={["Student", "Internship", "Applied", "Status", ""]} empty="No applications."
         render={(a, reload) => <tr key={a.id}><td>{nm(a.user)}<br /><small className="muted">{a.user.email} {a.user.profile?.phone}</small></td><td>{a.internship.title}</td><td>{fmtDate(a.createdAt)}</td><td><Badge tone={tone(a.status)}>{a.status}</Badge></td>
-          <td><div className="row">{(a.status==="PENDING"?["APPROVED","REJECTED","Interview"]:["Custom"]).map(workflow=><MailButton key={workflow} label={workflow==="APPROVED"?"Approve":workflow==="REJECTED"?"Reject":"Email"} reload={reload} seed={{workflow,applicationId:a.id,mentorId:mentorId||undefined,to:a.user.email,name:nm(a.user),title:a.internship.title}}/>)}<MailButton label="History" seed={{history:a.id}}/></div></td></tr>} />
+          <td><div className="row">{a.status === "PENDING" && <>
+            <button className="btn sm primary" onClick={() => confirmDo("Approve this application without sending an email?") && act(() => api(`/admin/applications/${a.id}`, { method: "PATCH", body: { status: "APPROVED", mentorId: mentorId || undefined } }), "Application approved; student can see the in-app notification.", reload)}>Approve</button>
+            <button className="btn sm danger" onClick={() => confirmDo("Reject this application without sending an email?") && act(() => api(`/admin/applications/${a.id}`, { method: "PATCH", body: { status: "REJECTED" } }), "Application rejected.", reload)}>Reject</button>
+          </>}</div></td></tr>} />
       <h3 style={{ marginTop: 26 }}>Mentors</h3>
       <MentorForm onDone={mentors.reload} />
       {!!mentors.data?.length && <p className="muted">{mentors.data.map((m) => `${m.name} (${m.email})`).join(" · ")}</p>}
@@ -123,7 +126,7 @@ function Certificates() {
   const act = useAct();
   return <Paged<any> path="/admin/certificates" head={["Certificate ID", "Student", "Programme", "Issued", "Status", ""]} empty="No certificates issued yet."
     render={(c, reload) => <tr key={c.id}><td>{c.certificateId}</td><td>{nm(c.enrollment.user)}</td><td>{c.enrollment.internship.title}</td><td>{fmtDate(c.issuedAt)}</td><td>{c.revoked ? <Badge tone="bad">Revoked: {c.revokedReason}</Badge> : <Badge tone="good">Valid</Badge>}</td>
-      <td><div className="row">{!c.revoked&&<MailButton label="Email PDF" seed={{workflow:"Certificate",certificateId:c.certificateId,to:c.enrollment.user.email,name:nm(c.enrollment.user),title:c.enrollment.internship.title}}/>}{!c.revoked && <a className="btn sm" href={apiUrl(`/certificates/${c.certificateId}/pdf`)} target="_blank" rel="noopener noreferrer">PDF</a>}{!c.revoked && <button className="btn sm danger" onClick={() => { const reason = window.prompt("Reason for revoking?"); if (reason && reason.length >= 3) act(() => api(`/admin/certificates/${c.id}/revoke`, { method: "POST", body: { reason } }), "Revoked", reload); }}>Revoke</button>}</div></td></tr>} />;
+      <td><div className="row">{!c.revoked && <a className="btn sm" href={apiUrl(`/certificates/${c.certificateId}/pdf`)} target="_blank" rel="noopener noreferrer">PDF</a>}{!c.revoked && <button className="btn sm danger" onClick={() => { const reason = window.prompt("Reason for revoking?"); if (reason && reason.length >= 3) act(() => api(`/admin/certificates/${c.id}/revoke`, { method: "POST", body: { reason } }), "Revoked", reload); }}>Revoke</button>}</div></td></tr>} />;
 }
 
 function InternshipsAdmin() {
@@ -158,7 +161,7 @@ function Inquiries() {
     <>
       <select value={status} onChange={(e) => setStatus(e.target.value)} style={{ maxWidth: 220, marginBottom: 12 }} aria-label="Status filter"><option value="">All statuses</option>{INQ.map((s) => <option key={s}>{s}</option>)}</select>
       <Paged<any> path="/admin/inquiries" extra={status ? `&status=${status}` : ""} head={["Received", "From", "Service / details", "Status", "Notes", "Quotations"]} empty="No inquiries."
-        render={(q, reload) => <tr key={q.id}><td>{fmtDate(q.createdAt)}</td><td>{q.name}<br /><small className="muted">{q.email} {q.phone}<MailButton label="Email" seed={{workflow:"Client",to:q.email,name:q.name}}/></small></td><td><b>{q.service}</b> {q.budget && <Badge>{q.budget}</Badge>}<br />{q.details}</td>
+        render={(q, reload) => <tr key={q.id}><td>{fmtDate(q.createdAt)}</td><td>{q.name}<br /><small className="muted">{q.email} {q.phone} <a className="btn sm" href={`mailto:${q.email}`}>Email</a></small></td><td><b>{q.service}</b> {q.budget && <Badge>{q.budget}</Badge>}<br />{q.details}</td>
           <td><select value={q.status} onChange={(e) => act(() => api(`/admin/inquiries/${q.id}`, { method: "PATCH", body: { status: e.target.value } }), "Status updated", reload)}>{INQ.map((s) => <option key={s}>{s}</option>)}</select></td>
           <td><button className="btn sm" onClick={() => { const n = window.prompt("Internal notes", q.notes || ""); if (n !== null) act(() => api(`/admin/inquiries/${q.id}`, { method: "PATCH", body: { notes: n } }), "Notes saved", reload); }}>{q.notes ? "Edit notes" : "Add notes"}</button>{q.notes && <p className="muted">{q.notes}</p>}</td>
           <td>{q.quotations.map((x: any) => <div key={x.id}>₹{x.amount} <Badge tone={tone(x.status)}>{x.status}</Badge></div>)}
@@ -170,7 +173,7 @@ function Inquiries() {
 function Messages() {
   const act = useAct();
   return <Paged<any> path="/admin/messages" head={["Received", "From", "Message", ""]} empty="No messages."
-    render={(m, reload) => <tr key={m.id}><td>{fmtDate(m.createdAt)}</td><td>{m.name}<br /><small className="muted">{m.email}</small><MailButton label="Reply by email" seed={{workflow:"Custom",to:m.email,name:m.name}}/></td><td>{m.message}</td>
+    render={(m, reload) => <tr key={m.id}><td>{fmtDate(m.createdAt)}</td><td>{m.name}<br /><small className="muted">{m.email}</small></td><td>{m.message}</td>
       <td><button className="btn sm" onClick={() => act(() => api(`/admin/messages/${m.id}`, { method: "PATCH", body: { handled: !m.handled } }), "Updated", reload)}>{m.handled ? "Handled ✓" : "Mark handled"}</button> <a className="btn sm" href={`mailto:${m.email}`}>Reply</a></td></tr>} />;
 }
 
@@ -222,8 +225,133 @@ function Users() {
       <div className="row" style={{ marginBottom: 12 }}><input placeholder="Search email" value={q} onChange={(e) => setQ(e.target.value)} style={{ maxWidth: 240 }} aria-label="Search email" />
         <select value={role} onChange={(e) => setRole(e.target.value)} style={{ maxWidth: 160 }} aria-label="Role"><option value="">All roles</option><option value="ADMIN">Admin</option><option value="EMPLOYEE">Employee</option><option value="INTERN">Student</option></select></div>
       <Paged<any> path="/admin/users" extra={`${role ? `&role=${role}` : ""}${q ? `&q=${encodeURIComponent(q)}` : ""}`} head={["Name", "Email", "Role", "Joined", "Active", ""]} empty="No users match."
-        render={(u, reload) => <tr key={u.id}><td>{u.profile?.fullName}</td><td>{u.email}<MailButton label="Email" seed={{workflow:"Verification",to:u.email,name:nm(u)}}/></td><td>{u.role}</td><td>{fmtDate(u.createdAt)}</td><td>{u.isActive ? "Yes" : "No"}</td>
+        render={(u, reload) => <tr key={u.id}><td>{u.profile?.fullName}</td><td>{u.email}</td><td>{u.role}</td><td>{fmtDate(u.createdAt)}</td><td>{u.isActive ? "Yes" : "No"}</td>
           <td><button className="btn sm" onClick={() => confirmDo(u.isActive ? "Deactivate this account?" : "Activate this account?") && act(() => api(`/admin/users/${u.id}`, { method: "PATCH", body: { isActive: !u.isActive } }), "Updated", reload)}>{u.isActive ? "Deactivate" : "Activate"}</button></td></tr>} />
+    </>
+  );
+}
+
+type StudentDirectoryRow = {
+  id: string;
+  email: string;
+  emailDomain: string;
+  fullName: string;
+  college: string;
+  isActive: boolean;
+  createdAt: string;
+};
+type StudentDirectoryData = {
+  items: StudentDirectoryRow[];
+  total: number;
+  page: number;
+  limit: number;
+  pages: number;
+  summary: { total: number; active: number; inactive: number };
+  domains: { domain: string; count: number }[];
+};
+
+function StudentEmailDirectory() {
+  const [q, setQ] = useState("");
+  const [domain, setDomain] = useState("");
+  const [status, setStatus] = useState("ALL");
+  const [page, setPage] = useState(1);
+  const [selected, setSelected] = useState<string[]>([]);
+  const toast = useToast();
+  const query = new URLSearchParams({ page: String(page), limit: "20" });
+  if (q.trim()) query.set("q", q.trim());
+  if (domain) query.set("domain", domain);
+  if (status !== "ALL") query.set("status", status);
+  const { data, loading, error, reload } = useLoad(
+    () => api<StudentDirectoryData>("/admin/student-emails?" + query.toString()),
+    [page, q, domain, status],
+  );
+  const rows = data?.items || [];
+  const selectedRows = rows.filter((row) => selected.includes(row.id));
+  const allVisibleSelected = rows.length > 0 && rows.every((row) => selected.includes(row.id));
+
+  function resetFilters(change: () => void) {
+    change();
+    setPage(1);
+    setSelected([]);
+  }
+  function togglePage() {
+    if (allVisibleSelected) setSelected((current) => current.filter((id) => !rows.some((row) => row.id === id)));
+    else setSelected((current) => Array.from(new Set([...current, ...rows.map((row) => row.id)])));
+  }
+  async function copyEmails(emails: string[], label: string) {
+    if (!emails.length) return toast("Select at least one student.", "err");
+    try {
+      await navigator.clipboard.writeText(emails.join(", "));
+      toast(`Copied ${emails.length} email address(es). Paste into BCC in your mailbox.`);
+    } catch {
+      toast("Clipboard access was blocked by the browser.", "err");
+    }
+  }
+  async function exportCsv() {
+    try {
+      const token = getToken();
+      const response = await fetch(apiUrl("/admin/student-emails/export?" + query.toString()), {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!response.ok) throw new Error("Could not export the student directory.");
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "yds-student-email-directory.csv";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      toast("Student directory exported.");
+    } catch (e: any) {
+      toast(e.message || "Export failed.", "err");
+    }
+  }
+
+  return (
+    <>
+      <p className="muted">Registered student accounts only. Copy selected addresses into the BCC field of your existing mailbox so students cannot see one another's addresses. This page does not send emails.</p>
+      <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", marginBottom: 16 }}>
+        <div className="card"><div className="stat"><Counter value={data?.summary.total || 0}/></div><div className="muted">Students</div></div>
+        <div className="card"><div className="stat"><Counter value={data?.summary.active || 0}/></div><div className="muted">Active accounts</div></div>
+        <div className="card"><div className="stat"><Counter value={data?.domains.length || 0}/></div><div className="muted">Email domains</div></div>
+      </div>
+      <div className="row" style={{ marginBottom: 12 }}>
+        <input aria-label="Search students" placeholder="Search name, email or college" value={q} onChange={(e) => resetFilters(() => setQ(e.target.value))} style={{ minWidth: 220, flex: "1 1 250px" }}/>
+        <select aria-label="Filter email domain" value={domain} onChange={(e) => resetFilters(() => setDomain(e.target.value))} style={{ maxWidth: 220 }}>
+          <option value="">All email domains</option>
+          {data?.domains.map((item) => <option key={item.domain} value={item.domain}>{item.domain} ({item.count})</option>)}
+        </select>
+        <select aria-label="Filter account status" value={status} onChange={(e) => resetFilters(() => setStatus(e.target.value))} style={{ maxWidth: 160 }}>
+          <option value="ALL">All accounts</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option>
+        </select>
+        <button className="btn sm" onClick={reload}>Refresh</button>
+      </div>
+      <div className="row" style={{ marginBottom: 12 }}>
+        <button className="btn sm" disabled={!rows.length} onClick={togglePage}>{allVisibleSelected ? "Clear page selection" : "Select this page"}</button>
+        <button className="btn sm primary" disabled={!selectedRows.length} onClick={() => copyEmails(selectedRows.map((row) => row.email), "BCC")}>Copy selected BCC ({selectedRows.length})</button>
+        <button className="btn sm" disabled={!rows.length} onClick={() => copyEmails(rows.map((row) => row.email), "page")}>Copy visible emails</button>
+        <button className="btn sm" onClick={exportCsv}>Export filtered CSV</button>
+        <a className="btn sm" href="https://mail.hostinger.com/" target="_blank" rel="noopener noreferrer">Open Hostinger Webmail</a>
+      </div>
+      {loading ? <Loading/> : error ? <ErrorBox text={error}/> : !rows.length ? <Empty text="No student accounts match these filters."/> :
+        <>
+          <Table head={["", "Student name", "Email address", "Email domain", "College", "Account", "Registered"]}>
+            {rows.map((row) => <tr key={row.id}>
+              <td><input aria-label={`Select ${row.fullName || row.email}`} type="checkbox" checked={selected.includes(row.id)} onChange={(e) => setSelected((current) => e.target.checked ? [...current, row.id] : current.filter((id) => id !== row.id))}/></td>
+              <td>{row.fullName || "—"}</td>
+              <td><a href={`mailto:${row.email}`}>{row.email}</a></td>
+              <td><Badge>{row.emailDomain}</Badge></td>
+              <td>{row.college || "—"}</td>
+              <td><Badge tone={row.isActive ? "good" : "bad"}>{row.isActive ? "Active" : "Inactive"}</Badge></td>
+              <td>{fmtDate(row.createdAt)}</td>
+            </tr>)}
+          </Table>
+          <p className="muted">Showing {rows.length} of {data?.total || 0} matching students. Selection applies to the visible page only.</p>
+          <Pager page={page} total={data?.total || 0} onPage={(next) => { setPage(next); setSelected([]); }}/>
+        </>
+      }
     </>
   );
 }
