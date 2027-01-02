@@ -1104,11 +1104,11 @@ export async function buildCertificatePdf(
       // 10. CERTIFICATE FOOTER
       // ==========================================
 
+      const verificationHost = new URL(d.verifyUrl).host;
       const footer =
         `This certificate can be verified by scanning the QR code ` +
         `or entering the certificate ID at the verification page. ` +
-        `Udyam Registration: ${UDYAM_NUMBER}. `
-        ;
+        `Udyam Registration: ${UDYAM_NUMBER}. ${verificationHost}`;
 
       doc
         .font("Helvetica")
