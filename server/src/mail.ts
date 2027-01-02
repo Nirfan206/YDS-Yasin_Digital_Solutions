@@ -1,4 +1,4 @@
-import { webOrigin } from "./staging";
+import { isStaging, webOrigin } from "./staging";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { marked } from "marked";
@@ -210,6 +210,10 @@ export function render(
   return { subject: title, html, text: convert(html) };
 }
 export function restrictStaging(emails: string[], marketing: boolean) {
+  // The single-recipient allowlist is a staging-only safety boundary.
+  // Production relies on ADMIN authorization, consent/suppression checks,
+  // explicit confirmation, and provider quotas.
+  if (!isStaging()) return;
   const allowed = address.safeParse(process.env.STAGING_TEST_RECIPIENT);
   if (
     marketing ||
