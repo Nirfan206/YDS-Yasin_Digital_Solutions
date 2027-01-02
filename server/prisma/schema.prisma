@@ -701,3 +701,97 @@ model AgentEvent {
   @@index([taskId])
   @@index([level, createdAt])
 }
+
+model EmailJob {
+  id            String           @id
+  adminId       String
+  adminName     String
+  role          Role
+  recipient     String
+  copies        Json
+  sender        String
+  replyTo       String
+  subject       String
+  html          String
+  text          String
+  workflow      String
+  category      String
+  applicationId String?
+  certificateId String?
+  decisionKey   String?          @unique
+  status        String           @default("QUEUED")
+  attempts      Int              @default(0)
+  scheduledAt   DateTime         @default(now())
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  sentAt        DateTime?
+  messageId     String?
+  token         String?          @unique
+  events        EmailEvent[]
+  attachment    EmailAttachment?
+
+  @@index([status, scheduledAt])
+  @@index([recipient])
+  @@index([adminId])
+  @@index([applicationId])
+  @@index([createdAt])
+}
+
+model EmailAttachment {
+  jobId   String   @id
+  job     EmailJob @relation(fields: [jobId], references: [id])
+  content String
+}
+
+model EmailEvent {
+  id        String   @id @default(cuid())
+  jobId     String
+  job       EmailJob @relation(fields: [jobId], references: [id])
+  status    String
+  detail    String
+  units     Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([jobId])
+}
+
+model EmailDraft {
+  id        String   @id
+  adminId   String
+  data      Json
+  updatedAt DateTime @updatedAt
+
+  @@index([adminId])
+}
+
+model EmailTemplate {
+  workflow String @id
+  subject  String
+  body     String
+}
+
+model EmailConfiguration {
+  workflow String  @id
+  enabled  Boolean
+}
+
+model EmailAuditLog {
+  id        String   @id @default(cuid())
+  actor     String
+  action    String
+  target    String
+  createdAt DateTime @default(now())
+}
+
+model EmailConsent {
+  email     String   @id
+  evidence  String
+  createdAt DateTime @default(now())
+}
+
+model EmailSuppression {
+  email     String   @id
+  reason    String
+  createdAt DateTime @default(now())
+}
