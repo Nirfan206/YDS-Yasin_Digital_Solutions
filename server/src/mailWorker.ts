@@ -1,5 +1,12 @@
+import {
+  checkConfiguration,
+  providerName,
+  ResendError,
+  sendViaProvider,
+} from "./mailTransport";
+import { webOrigin } from "./staging";
 import { prisma } from "./db";
-import { DB, eligible, smtp, company, fail } from "./mail";
+import { DB, address, restrictStaging, eligible, company, fail } from "./mail";
 import { certificatePdf } from "./public";
 import type { SendMailOptions } from "nodemailer";
 import type { EmailJob } from "@prisma/client";
@@ -27,7 +34,7 @@ export function recipients(j: EmailJob) {
 }
 export async function claim() {
   return prisma.$transaction(async (db) => {
-    // Serialize reservations only. SMTP always runs outside this transaction.
+    // Serialize reservations only. Network transport always runs outside this transaction.
     await db.$queryRaw`SELECT 1::int AS locked FROM pg_advisory_xact_lock(45121831)`;
     const stale = await db.emailJob.findMany({
       where: {
@@ -71,7 +78,7 @@ export async function claim() {
         events: {
           create: {
             status: "PROCESSING",
-            detail: "SMTP reservation",
+            detail: "Provider reservation",
             units: recipients(job).length,
           },
         },
@@ -81,6 +88,7 @@ export async function claim() {
   });
 }
 export function retry(error: any, attempt: number) {
+  if (error instanceof ResendError) return attempt <= 3 && error.transient;
   return (
     attempt <= 3 &&
     ((error?.responseCode >= 400 && error?.responseCode < 500) ||
@@ -91,9 +99,7 @@ export function retry(error: any, attempt: number) {
 type Send = (
   options: SendMailOptions,
 ) => Promise<{ messageId: string; response: string; rejected: unknown[] }>;
-export async function processOne(
-  send: Send = async (options) => smtp().sendMail(options),
-) {
+export async function processOne(send: Send = sendViaProvider) {
   const j = await claim();
   if (!j) return false;
   let status = "ACCEPTED",
@@ -112,6 +118,7 @@ export async function processOne(
       )?.enabled === false
     )
       fail("Workflow or admin disabled");
+    restrictStaging(recipients(j), j.category === "MARKETING");
     await eligible(prisma, recipients(j), j.category === "MARKETING");
     const attachments: NonNullable<SendMailOptions["attachments"]> = [];
     if (j.applicationId && j.category !== "TEST") {
@@ -145,18 +152,14 @@ export async function processOne(
         fail("Certificate no longer valid");
       attachments.push({
         filename: c.certificateId + ".pdf",
-        content: await certificatePdf(
-          prisma,
-          c,
-          "https://yasindigitalsolutions.space",
-        ),
+        content: await certificatePdf(prisma, c, webOrigin()),
       });
     }
     const info = await send({
       from: { name: company, address: j.sender },
       replyTo: j.replyTo,
       to: j.recipient,
-      ...(j.copies as object),
+      envelope: { from: j.sender, to: [j.recipient] },
       subject: j.subject,
       html: j.html,
       text: j.text,
@@ -165,7 +168,8 @@ export async function processOne(
     });
     messageId = info.messageId;
     detail =
-      "SMTP " +
+      (send === sendViaProvider ? providerName() : "mock") +
+      " " +
       (info.response.match(/^\d{3}/)?.[0] || "accepted") +
       " · " +
       info.rejected.length +
@@ -174,11 +178,15 @@ export async function processOne(
   } catch (e: any) {
     status = retry(e, j.attempts) ? "QUEUED" : "FAILED";
     detail =
-      e?.status === 400
-        ? e.message
-        : e?.responseCode
-          ? "SMTP " + Number(e.responseCode)
-          : "Submission unconfirmed. Check provider before retry.";
+      e instanceof ResendError
+        ? e.httpStatus
+          ? "Resend HTTP " + e.httpStatus
+          : "Resend submission unconfirmed"
+        : e?.status === 400
+          ? e.message
+          : e?.responseCode
+            ? "SMTP " + Number(e.responseCode)
+            : "Submission unconfirmed. Check provider before retry.";
   }
   await prisma.emailJob.update({
     where: { id: j.id, status: "PROCESSING", attempts: j.attempts },
@@ -206,7 +214,9 @@ export function startMailWorker() {
   const tick = () => {
     if (active) return;
     active = (async () => {
-      smtp();
+      checkConfiguration();
+      if (!address.safeParse(process.env.STAGING_TEST_RECIPIENT).success)
+        fail("Staging recipient required");
       await Promise.allSettled(
         Array.from(
           { length: Math.min(10, limit("MAX_CONCURRENT_EMAIL_JOBS", 1)) },

@@ -75,6 +75,8 @@ const server = app.listen(0, "127.0.0.1", async () => {
     assert.equal(writes.at(-1)[0], "/admin/applications/a1");
     assert.equal(writes.at(-1)[1].email.to, "student@example.org");
     await click("Email Management");
+    await click("Email Settings");
+    await page.getByText(/Database connected/).waitFor();
     await click("Compose Email");
     await page.getByLabel("To", { exact: true }).fill("recipient@example.org");
     await click("Save Draft");

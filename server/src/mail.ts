@@ -1,3 +1,4 @@
+import { webOrigin } from "./staging";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { marked } from "marked";
@@ -208,6 +209,16 @@ export function render(
     "</div>";
   return { subject: title, html, text: convert(html) };
 }
+export function restrictStaging(emails: string[], marketing: boolean) {
+  const allowed = address.safeParse(process.env.STAGING_TEST_RECIPIENT);
+  if (
+    marketing ||
+    !allowed.success ||
+    emails.length !== 1 ||
+    emails[0] !== allowed.data
+  )
+    fail("Staging permits one verified test recipient only");
+}
 export async function eligible(db: DB, emails: string[], marketing: boolean) {
   if (await db.emailSuppression.count({ where: { email: { in: emails } } }))
     fail("Recipient suppressed");
@@ -306,9 +317,7 @@ export async function prepare(
       companyName: company,
       applicationId: applicationId || "",
       internshipTitle: linked?.internship.title || "",
-      certificateUrl: cert
-        ? "https://yasindigitalsolutions.space/verify/" + certificateId
-        : "",
+      certificateUrl: cert ? webOrigin() + "/verify/" + certificateId : "",
       interviewDate: m.interviewDate || "",
       interviewTime: m.interviewTime || "",
     },
@@ -322,6 +331,7 @@ export async function prepare(
     fail("Workflow disabled");
   if (m.test && cert) fail("Certificate delivery is owner only");
   const recipient = m.test ? address.parse(admin.email) : m.to;
+  restrictStaging(m.test ? [recipient] : all, !!marketing);
   await eligible(db, m.test ? [recipient] : all, !!token);
   if (
     !m.test &&
@@ -392,5 +402,9 @@ export const emailService = {
   sendInterviewInvitation: forWorkflow("Interview"),
   sendCertificate: forWorkflow("Certificate"),
   sendCustomEmail: forWorkflow("Custom"),
-  testConnection: () => smtp().verify(),
+  testConnection: () => {
+    if (process.env.EMAIL_PROVIDER !== "smtp" || process.env.RENDER)
+      fail("SMTP disabled");
+    return smtp().verify();
+  },
 };
