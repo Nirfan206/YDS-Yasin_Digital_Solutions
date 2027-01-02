@@ -1,14 +1,15 @@
 import { FormEvent, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../auth";
 import { ErrorBox } from "../ui";
 
 export function Login() {
+  const back = useLocation().state?.workspace;
   const { login } = useAuth(); const nav = useNavigate();
   const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault(); const f = new FormData(e.currentTarget); setBusy(true); setErr("");
-    try { const u = await login(String(f.get("email")), String(f.get("password"))); nav(u.role === "ADMIN" ? "/admin" : "/portal"); }
+    try { const u = await login(String(f.get("email")), String(f.get("password"))); nav(["/workspace","/workspace/join","/workspace/my-requests","/admin/workspace/requests"].includes(back) ? back : u.role === "ADMIN" ? "/admin" : "/portal"); }
     catch (x: any) { setErr(x.message); setBusy(false); }
   }
   return (

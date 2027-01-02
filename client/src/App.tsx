@@ -43,6 +43,7 @@ import {
 import { Login, Register } from "./pages/Auth";
 import { Verify } from "./pages/Verify";
 const Portal = lazy(() => import("./pages/Portal").then(m => ({default:m.Portal})));
+const Workspace = lazy(()=>import("./pages/Workspace"));
 const Admin = lazy(() => import("./pages/Admin").then(m => ({default:m.Admin})));
 const AIWorkforce = lazy(() => import("./pages/AIWorkforce").then(m => ({default:m.AIWorkforce})));
 import { Academy, AcademyCourse, AcademyDashboard } from "./pages/Academy";
@@ -94,6 +95,7 @@ function Nav() {
           className={`links ${open ? "open" : ""}`}
           id="navigation" aria-label="Main" onClick={()=>setOpen(false)}
         >
+          <NavLink to="/workspace/join">Teams</NavLink>
           <NavLink to="/services">Services</NavLink>
           <NavLink to="/projects">Portfolio</NavLink>
           <NavLink to="/internships">Internships</NavLink>
@@ -299,6 +301,10 @@ export default function App() {
           <Route path="/contact" element={<Contact />} />
           <Route path="/quote" element={<Quote />} />
 
+          <Route path="/workspace" element={<Workspace/>}/>
+          <Route path="/workspace/join" element={<Workspace/>}/>
+          <Route path="/workspace/my-requests" element={<Workspace/>}/>
+          <Route path="/admin/workspace/requests" element={<Workspace/>}/>
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
 
