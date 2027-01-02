@@ -59,7 +59,7 @@ export async function sendViaProvider(
     options.alternatives ||
     options.attachDataUrls ||
     typeof options.messageId !== "string" ||
-    !/^<[a-f0-9-]{36}@yasindigitalsolutions\\.space>$/i.test(options.messageId)
+    !/^<[a-f0-9-]{36}@yasindigitalsolutions\.space>$/i.test(options.messageId)
   )
     fail("Invalid email envelope");
 
